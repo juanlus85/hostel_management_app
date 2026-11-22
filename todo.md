@@ -1924,3 +1924,8 @@ Estas variables son específicas del entorno de Manus y no se pueden usar en pro
 - [x] Permitir subir y bajar artículos del pedido Costco con orden persistente, también en móvil y en la copia/CSV. Comprobado el guardado real en MySQL y conservados todos los campos; movimiento de prueba revertido. 353 pruebas, TypeScript y compilación correctos.
 - [x] Verificar viabilidad y requisitos oficiales de WhatsApp Business para recibir mensajes por webhook, responder y enviar manualmente Pre-check-in y Check-in con códigos. El usuario confirma aplicación móvil Business y WhatsApp Web: preservar ambos, sin migrar ni desactivar el número.
 - [ ] Completar alta/autorización Meta y validar la vía de coexistencia para +34955209548 antes de conectar la bandeja de mensajes en el VPS. Ventana de 24h, plantillas aprobadas fuera de ella, historial limitado y costes según Meta/proveedor. No se ha conectado el número ni enviado mensajes.
+
+## Pedidos Bocatas — 22/11/2026
+- [x] Añadir Tosta Piripi y Tosta Serranito al final de Tostas, con 6 unidades por caja, controles +/− y selector Loyverse sin vinculación automática.
+- [x] Actualizar los borradores locales por nombre al abrir Bocatas para incorporar los dos artículos sin desplazar Bocapizzas ni perder cantidades, stock manual, fecha o vínculos existentes. Cargar antes del guardado automático y de los vínculos del servidor; actualización idempotente.
+- [x] Validar 12 regresiones específicas, 365 pruebas globales, TypeScript, compilación y diff sin errores; comprobar visualmente ambas filas en la vista previa. Versión v112. Sin cambios de esquema ni SQL adicional. No desplegado al VPS en esta tarea.

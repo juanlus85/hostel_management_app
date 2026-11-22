@@ -12,82 +12,25 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Copy, Save, RotateCcw, RefreshCw, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
-
-type ProductGroup = {
-  title: string;
-  unitsPerBox: number;
-  products: string[];
-};
-
-const PRODUCT_GROUPS: ProductGroup[] = [
-  {
-    title: "Bocatas",
-    unitsPerBox: 6,
-    products: [
-      "Burguer",
-      "Lomo al Mojo",
-      "Serranito",
-      "Lomo W",
-      "Frankfurt",
-      "Tortilla",
-      "Empanado",
-      "BBQ",
-      "Pollo Bacon",
-      "Carbonara",
-      "York",
-      "Serrano",
-      "Piripi",
-    ],
-  },
-  {
-    title: "Tostas",
-    unitsPerBox: 6,
-    products: [
-      "Tosta Barbacoa",
-      "Tosta Carbonara",
-      "Tosta Pollo Bacon",
-      "Tosta Rulo Cabra",
-      "Tosta 3 Quesos",
-      "Tosta York",
-    ],
-  },
-  {
-    title: "Bocapizzas",
-    unitsPerBox: 16,
-    products: [
-      "Bocapizza York",
-      "Bocapizza Bacon",
-      "Bocapizza BBQ",
-      "Bocapizza 4Q",
-      "Bocapizza Atun",
-    ],
-  },
-];
-
-type ProductData = {
-  name: string;
-  boxesToOrder: number;
-  currentUnits: number;
-  loyverseProductHandle?: string;
-};
+import {
+  PRODUCT_GROUPS,
+  reconcileBocatasProducts,
+  restoreBocatasDraft,
+  type ProductData,
+} from "@shared/bocatasOrders";
 
 const STORAGE_KEY = "bocatas_pedido_draft";
 
 export default function PedidosBocatas() {
+  // Restore and upgrade the draft before effects persist it or apply bindings.
+  const [initialDraft] = useState(() =>
+    restoreBocatasDraft(localStorage.getItem(STORAGE_KEY))
+  );
   const [orderDate, setOrderDate] = useState(
-    new Date().toISOString().split("T")[0]
+    initialDraft.orderDate || new Date().toISOString().split("T")[0]
   );
 
-  // Inicializar productos
-  const initialProducts: ProductData[] = PRODUCT_GROUPS.flatMap(group =>
-    group.products.map(name => ({
-      name,
-      boxesToOrder: 0,
-      currentUnits: 0,
-    }))
-  );
-
-  const [products, setProducts] = useState<ProductData[]>(initialProducts);
+  const [products, setProducts] = useState<ProductData[]>(initialDraft.products);
 
   const createMutation = trpc.chefOrders.create.useMutation();
   const { data: latestOrder } = trpc.chefOrders.getLatest.useQuery();
@@ -121,24 +64,6 @@ export default function PedidosBocatas() {
       })
     );
   }, [loyverseBindings]);
-
-  // Cargar datos del localStorage al montar el componente
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.products && Array.isArray(parsed.products)) {
-          setProducts(parsed.products);
-        }
-        if (parsed.orderDate) {
-          setOrderDate(parsed.orderDate);
-        }
-      } catch (error) {
-        console.error("Error loading saved order:", error);
-      }
-    }
-  }, []);
 
   // Guardar en localStorage cada vez que cambian los productos o la fecha
   useEffect(() => {
@@ -216,7 +141,7 @@ export default function PedidosBocatas() {
 
   const handleReset = () => {
     if (!confirm("¿Borrar el pedido actual y empezar de cero?")) return;
-    setProducts(initialProducts);
+    setProducts(reconcileBocatasProducts());
     setOrderDate(new Date().toISOString().split("T")[0]);
     localStorage.removeItem(STORAGE_KEY);
     toast.success("Pedido reiniciado");
