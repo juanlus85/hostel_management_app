@@ -1929,3 +1929,9 @@ Estas variables son específicas del entorno de Manus y no se pueden usar en pro
 - [x] Añadir Tosta Piripi y Tosta Serranito al final de Tostas, con 6 unidades por caja, controles +/− y selector Loyverse sin vinculación automática.
 - [x] Actualizar los borradores locales por nombre al abrir Bocatas para incorporar los dos artículos sin desplazar Bocapizzas ni perder cantidades, stock manual, fecha o vínculos existentes. Cargar antes del guardado automático y de los vínculos del servidor; actualización idempotente.
 - [x] Validar 12 regresiones específicas, 365 pruebas globales, TypeScript, compilación y diff sin errores; comprobar visualmente ambas filas en la vista previa. Versión v112. Sin cambios de esquema ni SQL adicional. No desplegado al VPS en esta tarea.
+
+## Estadísticas Tienda — 08/12/2026
+- [x] Mostrar primero artículos más vendidos en móvil, con barras por unidades y nombres completos; pestañas Artículos, Resumen y Tickets sin desplazamiento lateral.
+- [x] Añadir flechas anterior/siguiente, calendario y Hoy, conservando jornadas de 07:00 a 07:00 en Sevilla y bloqueando fechas futuras. Consulta histórica independiente de Cloudbeds, sin polling y con caché de cinco minutos.
+- [x] Mostrar ventas, tickets, ticket medio, unidades y gráfico por hora con tabla accesible, calculados sobre todos los tickets de la jornada. Mantener acceso a los últimos 15 recibos y distinguir errores de una jornada sin ventas.
+- [x] Validar 406 pruebas, TypeScript, compilación y navegación móvil a 375/320 píxeles con fixture aislada. Versión v113. Sin migración SQL. El navegador del sandbox requiere login, por lo que se probó el componente sin acceder a datos de producción. No desplegado al VPS en esta tarea.

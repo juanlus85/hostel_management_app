@@ -37,12 +37,11 @@ import {
   loyverseReceiptDate,
 } from "../shared/loyverseDailyCash";
 import {
-  aggregateLoyverseDashboardProducts,
-  buildLoyverseDashboardReceipts,
   currentLoyverseOperationalDate,
   madridDateParts,
-  sumLoyverseReceiptsForOperationalDay,
 } from "../shared/provisionalExternalCash";
+import { isValidStoreBusinessDate } from "../shared/storeDailyStats";
+import { fetchStoreDailyStats } from "./storeDailyStats";
 import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
 import { findAccessCodeForRoom } from "../shared/accessCodes";
@@ -2222,58 +2221,30 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
           input.endDate
         );
       }),
+    storeDailyStats: adminProcedure
+      .input(z.object({
+        date: z.string().refine(isValidStoreBusinessDate, {
+          message: "Indica una fecha real en formato AAAA-MM-DD",
+        }),
+      }))
+      .query(async ({ input }) => {
+        const now = new Date();
+        if (input.date > currentLoyverseOperationalDate(now)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "La fecha no puede ser posterior a la jornada operativa actual",
+          });
+        }
+        return fetchStoreDailyStats(input.date, now);
+      }),
     provisionalExternalCash: adminProcedure.query(async () => {
       const now = new Date();
       const loyverseDate = currentLoyverseOperationalDate(now);
       const cloudbedsDate = madridDateParts(now).date;
-      const loyverseToken = process.env.LOYVERSE_ACCESS_TOKEN;
       const cloudbedsApiKey = process.env.CLOUDBEDS_API_KEY;
       const cloudbedsPropertyId = process.env.CLOUDBEDS_PROPERTY_ID;
 
-      const tienda = await (async () => {
-        if (!loyverseToken)
-          return {
-            status: "not_configured" as const,
-            businessDate: loyverseDate,
-            total: "0.00",
-            receiptCount: 0,
-            latestReceipts: [],
-            topProducts: [],
-          };
-        try {
-          const { start } = getLoyverseOperationalWindow(loyverseDate);
-          const receipts = await fetchLoyverseReceipts(
-            loyverseToken,
-            start,
-            now.toISOString()
-          );
-          const summary = sumLoyverseReceiptsForOperationalDay(
-            receipts,
-            loyverseDate
-          );
-          const ticketDetails = buildLoyverseDashboardReceipts(
-            receipts,
-            loyverseDate
-          );
-          return {
-            status: "ready" as const,
-            businessDate: loyverseDate,
-            total: summary.total.toFixed(2),
-            receiptCount: summary.receiptCount,
-            latestReceipts: ticketDetails.slice(0, 15),
-            topProducts: aggregateLoyverseDashboardProducts(ticketDetails, 15),
-          };
-        } catch {
-          return {
-            status: "unavailable" as const,
-            businessDate: loyverseDate,
-            total: "0.00",
-            receiptCount: 0,
-            latestReceipts: [],
-            topProducts: [],
-          };
-        }
-      })();
+      const tienda = await fetchStoreDailyStats(loyverseDate, now);
 
       const hostel = await (async () => {
         if (!cloudbedsApiKey || !cloudbedsPropertyId)
