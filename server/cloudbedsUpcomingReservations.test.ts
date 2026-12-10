@@ -278,6 +278,37 @@ describe("normalizeUpcomingReservation", () => {
     vi.unstubAllGlobals();
   });
 
+  it("corta el tramo cuando una misma reserva cambia de habitación entre noches", async () => {
+    const fetchMock = vi.fn(async (url: URL) => {
+      if (url.pathname.endsWith("/getReservationAssignments")) {
+        const date = url.searchParams.get("date");
+        const room = date === "2026-12-11" ? "51" : date === "2026-12-12" ? "35" : null;
+        return new Response(JSON.stringify(room ? [{ reservationID: "R-POLESINANTI", date, roomName: room }] : []), { status: 200 });
+      }
+      if (url.pathname.endsWith("/getReservation")) {
+        return new Response(JSON.stringify({ reservation: {
+          reservationID: "R-POLESINANTI", checkInDate: "2026-12-09", checkOutDate: "2026-12-13",
+          guestList: [{ guestName: "Giulia Polesinanti" }],
+        } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchCloudbedsUpcomingReservations(
+      "cbat_test",
+      "204754",
+      ["2026-12-11", "2026-12-12"]
+    );
+
+    expect(result).toHaveLength(2);
+    expect(result).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceReservationId: "R-POLESINANTI", roomNumber: "51", checkInDate: "2026-12-09", checkOutDate: "2026-12-12" }),
+      expect.objectContaining({ sourceReservationId: "R-POLESINANTI", roomNumber: "35", checkInDate: "2026-12-12", checkOutDate: "2026-12-13" }),
+    ]));
+    vi.unstubAllGlobals();
+  });
+
   it("extrae el detalle cuando Cloudbeds lo devuelve dentro de data", async () => {
     const fetchMock = vi
       .fn()

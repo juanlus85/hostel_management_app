@@ -3600,12 +3600,10 @@ export async function upsertExternalUpcomingReservations(
       }
       continue;
     }
-    const assignmentCondition = record.roomNumber?.trim()
-      ? eq(externalUpcomingReservations.roomNumber, record.roomNumber.trim())
-      : isNull(externalUpcomingReservations.roomNumber);
     const existingRecords = await db
       .select({
         id: externalUpcomingReservations.id,
+        sourceReservationId: externalUpcomingReservations.sourceReservationId,
         checkInDate: externalUpcomingReservations.checkInDate,
         checkOutDate: externalUpcomingReservations.checkOutDate,
         roomType: externalUpcomingReservations.roomType,
@@ -3616,16 +3614,12 @@ export async function upsertExternalUpcomingReservations(
         bookingSource: externalUpcomingReservations.bookingSource,
       })
       .from(externalUpcomingReservations)
-      .where(
-        and(
-          eq(
-            externalUpcomingReservations.sourceReservationId,
-            record.sourceReservationId
-          ),
-          assignmentCondition
-        )
-      );
-    const [existing, ...duplicates] = existingRecords;
+      .where(eq(externalUpcomingReservations.sourceReservationId, record.sourceReservationId));
+    const incomingKey = normalizedImportedAssignmentKey(record);
+    const matchingRecords = existingRecords.filter(
+      existing => normalizedImportedAssignmentKey(existing) === incomingKey
+    );
+    const [existing, ...duplicates] = matchingRecords;
     if (existing) {
       const stayDates = preserveImportedStayDates(existing, {
         checkInDate: record.checkInDate,
@@ -3689,6 +3683,7 @@ export async function reconcileCloudbedsUpcomingImportRuns(
     .select({
       sourceReservationId: externalUpcomingReservations.sourceReservationId,
       roomNumber: externalUpcomingReservations.roomNumber,
+      checkInDate: externalUpcomingReservations.checkInDate,
     })
     .from(externalUpcomingReservations)
     .where(
@@ -3723,6 +3718,12 @@ function normalizedImportedRoom(value: string | null | undefined) {
     .trim() || "unassigned";
 }
 
+function normalizedImportedAssignmentKey(
+  reservation: Pick<InsertExternalUpcomingReservation, "sourceReservationId" | "roomNumber" | "checkInDate">
+) {
+  return `${reservation.sourceReservationId}\u0000${normalizedImportedRoom(reservation.roomNumber)}\u0000${reservation.checkInDate}`;
+}
+
 /**
  * El importador guarda una fila por habitación real. Tras corregir una
  * importación anterior, elimina las habitaciones sobrantes de la misma
@@ -3732,26 +3733,28 @@ function normalizedImportedRoom(value: string | null | undefined) {
 export async function reconcileCloudbedsUpcomingRoomAssignments(
   dateFrom: string,
   dateTo: string,
-  records: Array<Pick<InsertExternalUpcomingReservation, "sourceReservationId" | "roomNumber">>
+  records: Array<Pick<InsertExternalUpcomingReservation, "sourceReservationId" | "roomNumber" | "checkInDate">>
 ) {
   const db = await getDb();
   if (!db) throw new Error("Base de datos no disponible");
-  const expectedRoomsByReservation = new Map<string, Set<string>>();
+  const expectedAssignmentsByReservation = new Map<string, Set<string>>();
   for (const record of records) {
     const sourceReservationId = record.sourceReservationId.trim();
     if (!sourceReservationId) continue;
-    const expected = expectedRoomsByReservation.get(sourceReservationId) || new Set<string>();
-    expected.add(normalizedImportedRoom(record.roomNumber));
-    expectedRoomsByReservation.set(sourceReservationId, expected);
+    const expected = expectedAssignmentsByReservation.get(sourceReservationId) || new Set<string>();
+    expected.add(normalizedImportedAssignmentKey(record));
+    expectedAssignmentsByReservation.set(sourceReservationId, expected);
   }
 
   let removed = 0;
-  for (const [sourceReservationId, expectedRooms] of Array.from(
-    expectedRoomsByReservation.entries()
+  for (const [sourceReservationId, expectedAssignments] of Array.from(
+    expectedAssignmentsByReservation.entries()
   )) {
     const existing = await db
       .select({
         id: externalUpcomingReservations.id,
+        sourceReservationId: externalUpcomingReservations.sourceReservationId,
+        checkInDate: externalUpcomingReservations.checkInDate,
         roomNumber: externalUpcomingReservations.roomNumber,
       })
       .from(externalUpcomingReservations)
@@ -3767,7 +3770,7 @@ export async function reconcileCloudbedsUpcomingRoomAssignments(
         )
       );
     const stale = existing.filter(
-      reservation => !expectedRooms.has(normalizedImportedRoom(reservation.roomNumber))
+      reservation => !expectedAssignments.has(normalizedImportedAssignmentKey(reservation))
     );
     for (const reservation of stale) {
       await db
