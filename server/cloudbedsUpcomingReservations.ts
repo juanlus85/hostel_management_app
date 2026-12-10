@@ -662,6 +662,12 @@ async function mapWithConcurrency<T, Result>(
   return results;
 }
 
+function nextIsoDate(date: string) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + 1);
+  return value.toISOString().slice(0, 10);
+}
+
 function assignmentRoomKey(assignment: Record<string, unknown>) {
   const nestedRoom = asRecord(
     assignment.room ?? assignment.assignedRoom ?? assignment.assigned_room
@@ -701,7 +707,7 @@ type AssignmentSegment = AssignmentOccurrence & {
   lastAssignedDate: string;
 };
 
-/** Agrupa todas las ocurrencias de la misma habitación física en una estancia. */
+/** Agrupa solo días consecutivos de la misma habitación física. */
 function assignmentSegments(occurrences: AssignmentOccurrence[]) {
   const grouped = new Map<string, AssignmentOccurrence[]>();
   for (const occurrence of occurrences) {
@@ -712,9 +718,16 @@ function assignmentSegments(occurrences: AssignmentOccurrence[]) {
   }
   return Array.from(grouped.values()).flatMap(list => {
     const ordered = [...list].sort((left, right) => left.date.localeCompare(right.date));
-    const first = ordered[0];
-    if (!first) return [];
-    return [{ ...first, lastAssignedDate: ordered.at(-1)?.date || first.date }];
+    const segments: AssignmentSegment[] = [];
+    for (const occurrence of ordered) {
+      const previous = segments.at(-1);
+      if (previous && nextIsoDate(previous.lastAssignedDate) === occurrence.date) {
+        previous.lastAssignedDate = occurrence.date;
+      } else {
+        segments.push({ ...occurrence, lastAssignedDate: occurrence.date });
+      }
+    }
+    return segments;
   });
 }
 
@@ -862,9 +875,6 @@ export async function fetchCloudbedsUpcomingReservations(
           segment.date
         );
         if (!normalized) return [];
-        // Cloudbeds puede devolver la habitación también en la fecha de salida.
-        // Ese día no es una noche ocupada y no debe crear una segunda fila.
-        if (normalized.checkOutDate && segment.date >= normalized.checkOutDate) return [];
         const firstRequestedDate = dates[0];
         const startsBeforeWindow = Boolean(
           firstRequestedDate &&
