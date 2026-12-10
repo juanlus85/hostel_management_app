@@ -309,6 +309,58 @@ describe("normalizeUpcomingReservation", () => {
     vi.unstubAllGlobals();
   });
 
+  it("no duplica una habitación si Cloudbeds omite una asignación diaria intermedia", async () => {
+    const fetchMock = vi.fn(async (url: URL) => {
+      if (url.pathname.endsWith("/getReservationAssignments")) {
+        const date = url.searchParams.get("date");
+        return new Response(JSON.stringify(
+          date === "2026-12-11" || date === "2026-12-13"
+            ? [{ reservationID: "R-GAP", date, roomName: "51" }]
+            : []
+        ), { status: 200 });
+      }
+      if (url.pathname.endsWith("/getReservation")) {
+        return new Response(JSON.stringify({ reservation: {
+          reservationID: "R-GAP", checkInDate: "2026-12-11", checkOutDate: "2026-12-14",
+          guestList: [{ guestName: "Reserva con hueco" }],
+        } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchCloudbedsUpcomingReservations(
+      "cbat_test",
+      "204754",
+      ["2026-12-11", "2026-12-12", "2026-12-13"]
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ roomNumber: "51", checkInDate: "2026-12-11", checkOutDate: "2026-12-14" });
+    vi.unstubAllGlobals();
+  });
+
+  it("no crea una estancia para la asignación del día de salida", async () => {
+    const fetchMock = vi.fn(async (url: URL) => {
+      if (url.pathname.endsWith("/getReservationAssignments")) {
+        return new Response(JSON.stringify([{ reservationID: "R-OUT", date: "2026-12-12", roomName: "51" }]), { status: 200 });
+      }
+      if (url.pathname.endsWith("/getReservation")) {
+        return new Response(JSON.stringify({ reservation: {
+          reservationID: "R-OUT", checkInDate: "2026-12-09", checkOutDate: "2026-12-12",
+          guestList: [{ guestName: "Reserva salida" }],
+        } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchCloudbedsUpcomingReservations("cbat_test", "204754", ["2026-12-12"]);
+
+    expect(result).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
   it("extrae el detalle cuando Cloudbeds lo devuelve dentro de data", async () => {
     const fetchMock = vi
       .fn()
