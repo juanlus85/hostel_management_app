@@ -1,5 +1,3 @@
-import { normalizeAgendaRoomNumber } from "../shared/reservationAgendaLayout";
-
 export type CloudbedsReservationAssignment = Record<string, unknown>;
 export type CloudbedsReservationDetail = Record<string, unknown>;
 
@@ -662,86 +660,6 @@ async function mapWithConcurrency<T, Result>(
   return results;
 }
 
-function nextIsoDate(date: string) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + 1);
-  return value.toISOString().slice(0, 10);
-}
-
-function assignmentRoomKey(assignment: Record<string, unknown>) {
-  const nestedRoom = asRecord(
-    assignment.room ?? assignment.assignedRoom ?? assignment.assigned_room
-  );
-  const roomNumber = firstText(
-    assignment.roomName,
-    assignment.room_name,
-    assignment.roomNumber,
-    assignment.room_number,
-    assignment.room_number_display,
-    assignment.assignedRoomName,
-    assignment.assigned_room_name,
-    assignment.assignedRoomNumber,
-    assignment.assigned_room_number,
-    nestedRoom.roomName,
-    nestedRoom.room_name,
-    nestedRoom.roomNumber,
-    nestedRoom.room_number,
-    nestedRoom.room_number_display,
-    nestedRoom.name,
-    nestedRoom.number
-  );
-  const normalizedNumber = normalizeAgendaRoomNumber(roomNumber);
-  if (normalizedNumber) return `room:${normalizedNumber}`;
-  const identity = roomIdentity(assignment);
-  return identity ? `id:${identity}` : "unassigned";
-}
-
-type AssignmentOccurrence = {
-  assignment: Record<string, unknown>;
-  id: string;
-  date: string;
-  roomKey: string;
-};
-
-type AssignmentSegment = AssignmentOccurrence & {
-  lastAssignedDate: string;
-};
-
-/** Agrupa solo días consecutivos de la misma habitación física. */
-function assignmentSegments(occurrences: AssignmentOccurrence[]) {
-  const grouped = new Map<string, AssignmentOccurrence[]>();
-  for (const occurrence of occurrences) {
-    const key = `${occurrence.id}\u0000${occurrence.roomKey}`;
-    const list = grouped.get(key) || [];
-    list.push(occurrence);
-    grouped.set(key, list);
-  }
-  return Array.from(grouped.values()).flatMap(list => {
-    const ordered = [...list].sort((left, right) => left.date.localeCompare(right.date));
-    const segments: AssignmentSegment[] = [];
-    for (const occurrence of ordered) {
-      const previous = segments.at(-1);
-      if (previous && nextIsoDate(previous.lastAssignedDate) === occurrence.date) {
-        previous.lastAssignedDate = occurrence.date;
-      } else {
-        segments.push({ ...occurrence, lastAssignedDate: occurrence.date });
-      }
-    }
-    return segments;
-  });
-}
-
-function transferCheckOutDate(segment: AssignmentSegment, segments: AssignmentSegment[]) {
-  const nextRoomSegment = segments
-    .filter(candidate =>
-      candidate.id === segment.id &&
-      candidate.roomKey !== segment.roomKey &&
-      candidate.date > segment.lastAssignedDate
-    )
-    .sort((left, right) => left.date.localeCompare(right.date))[0];
-  return nextRoomSegment?.date || null;
-}
-
 export async function fetchCloudbedsUpcomingReservations(
   apiKey: string,
   propertyId: string,
@@ -750,11 +668,17 @@ export async function fetchCloudbedsUpcomingReservations(
 ) {
   const unresolvedAssignmentsByReservation = new Map<string, {
     assignment: Record<string, unknown>;
-    dates: Set<string>;
+    id: string;
+    date: string;
     subReservationIds: Set<string>;
   }>();
-  const directOccurrences: AssignmentOccurrence[] = [];
-  const seenOccurrences = new Set<string>();
+  const directAssignments: Array<{
+    assignment: Record<string, unknown>;
+    id: string;
+    date: string;
+    subReservationIds: Set<string>;
+  }> = [];
+  const seenDirectAssignments = new Set<string>();
   let diagnosticsReported = false;
   const assignmentsByDate = await mapWithConcurrency(dates, 3, async date => {
     const assignmentsUrl = new URL(
@@ -768,42 +692,44 @@ export async function fetchCloudbedsUpcomingReservations(
   assignmentsByDate.forEach(({ date, assignments }) => {
     assignments.forEach(assignment => {
       const id = reservationId(assignment);
+      // Una misma reserva puede ocupar más de una habitación. Conservamos una
+      // entrada por habitación física o subreserva, pero evitamos repetirla al
+      // consultar cada día del calendario. Cloudbeds usa subReservationID para
+      // las habitaciones adicionales de una misma reserva.
       if (!id) return;
       const roomKey = roomIdentity(assignment);
       const subReservationIds = collectSubReservationIds(assignment);
-      // Sin una habitación física directa, la respuesta puede contener las
-      // unidades anidadas (o subreservas) y debe resolverse junto al detalle.
-      // No la tratamos como una asignación "sin habitación" independiente:
-      // hacerlo impediría expandir una reserva múltiple y perdería sus filas.
-      if (roomKey) {
-        const occurrenceRoomKey = assignmentRoomKey(assignment);
-        const occurrenceKey = `${id}:${occurrenceRoomKey}:${date}`;
-        if (seenOccurrences.has(occurrenceKey)) return;
-        seenOccurrences.add(occurrenceKey);
-        directOccurrences.push({ assignment, id, date, roomKey: occurrenceRoomKey });
+      if (roomKey || !subReservationIds.length) {
+        const directKey = `${id}:${roomKey || "unassigned"}`;
+        if (seenDirectAssignments.has(directKey)) return;
+        seenDirectAssignments.add(directKey);
+        directAssignments.push({
+          assignment,
+          id,
+          date,
+          subReservationIds: new Set(),
+        });
         return;
       }
       const existing = unresolvedAssignmentsByReservation.get(id);
       if (existing) {
-        existing.dates.add(date);
         subReservationIds.forEach(identifier => existing.subReservationIds.add(identifier));
         return;
       }
       unresolvedAssignmentsByReservation.set(id, {
         assignment,
-        dates: new Set([date]),
+        id,
+        date,
         subReservationIds: new Set(subReservationIds),
       });
     });
   });
-  const reservationIds = Array.from(new Set([
-    ...directOccurrences.map(occurrence => occurrence.id),
-    ...Array.from(unresolvedAssignmentsByReservation.keys()),
-  ]));
-  const importedBatches = await mapWithConcurrency(reservationIds, 3, async id => {
-      const directForReservation = directOccurrences.filter(occurrence => occurrence.id === id);
-      const unresolved = unresolvedAssignmentsByReservation.get(id);
-      const assignment = directForReservation[0]?.assignment || unresolved?.assignment || {};
+  const uniqueAssignments = [
+    ...directAssignments,
+    ...Array.from(unresolvedAssignmentsByReservation.values()),
+  ];
+
+  const importedBatches = await mapWithConcurrency(uniqueAssignments, 3, async ({ assignment, id, date, subReservationIds }) => {
       const detailUrl = new URL(
         "https://api.cloudbeds.com/api/v1.3/getReservation"
       );
@@ -815,7 +741,7 @@ export async function fetchCloudbedsUpcomingReservations(
       ]);
       const detail = unwrapReservationDetail(detailPayload);
       const detailSubReservationIds = Array.from(new Set([
-        ...Array.from(unresolved?.subReservationIds || []),
+        ...Array.from(subReservationIds),
         ...collectSubReservationIds(detail),
       ]));
       const roomDetailsPayloads = await Promise.all(
@@ -841,57 +767,32 @@ export async function fetchCloudbedsUpcomingReservations(
         });
         diagnosticsReported = true;
       }
-      // Una asignación física diaria es la autoridad. El detalle de reserva
-      // contiene a menudo todas las habitaciones de un grupo y solo se expande
-      // cuando la respuesta diaria no identifica ninguna habitación.
-      const unresolvedRooms = unresolved
-        ? collectNestedPhysicalRooms({ assignment, detail, roomDetailsPayloads })
-        : [];
-      const occurrences: AssignmentOccurrence[] = [
-        ...directForReservation,
-        ...(unresolved
-          ? Array.from(unresolved.dates).flatMap(date =>
-              (unresolvedRooms.length ? unresolvedRooms : [assignment]).map(room => {
-                const roomAssignment = {
-                  ...assignment,
-                  ...room,
-                  ...asRecord(room.room ?? room.assignedRoom ?? room.assigned_room),
-                };
-                return {
-                  assignment: roomAssignment,
-                  id,
-                  date,
-                  roomKey: assignmentRoomKey(roomAssignment),
-                };
-              })
-            )
-          : []),
-      ];
-      const segments = assignmentSegments(occurrences);
-      return segments.flatMap(segment => {
-        const normalized = normalizeUpcomingReservation(
-          segment.assignment,
-          { ...detail, importedReservationNotes },
-          segment.date
-        );
-        if (!normalized) return [];
-        const firstRequestedDate = dates[0];
-        const startsBeforeWindow = Boolean(
-          firstRequestedDate &&
-          segment.date === firstRequestedDate &&
-          normalized.checkInDate <= segment.date
-        );
-        const movedToAnotherRoomOn = transferCheckOutDate(segment, segments);
-        return [{
-          ...normalized,
-          // Si el tramo comienza antes de la ventana, conservamos la llegada
-          // oficial; los tramos posteriores empiezan en su primer día real.
-          checkInDate: startsBeforeWindow ? normalized.checkInDate : segment.date,
-          // Solo acortamos al día del traslado confirmado. En el último tramo
-          // se mantiene la salida oficial de Cloudbeds.
-          checkOutDate: movedToAnotherRoomOn || normalized.checkOutDate,
-        }];
-      });
+      // Si getReservationAssignments ya identifica una habitación física, esa
+      // asignación es la autoridad. El detalle de reserva contiene a menudo
+      // *todas* las habitaciones de un grupo; expandirlo en cada fila creaba
+      // copias cruzadas en las demás habitaciones de la agenda.
+      // Solo expandimos el detalle cuando la asignación no revela habitación.
+      const directRoom = roomIdentity(assignment)
+        ? {
+            ...assignment,
+            ...asRecord(
+              assignment.room ?? assignment.assignedRoom ?? assignment.assigned_room
+            ),
+          }
+        : null;
+      const rooms = directRoom
+        ? [directRoom]
+        : collectNestedPhysicalRooms({ assignment, detail, roomDetailsPayloads });
+      const assignments = rooms.length ? rooms.map(room => ({
+        ...assignment,
+        ...room,
+        ...asRecord(room.room ?? room.assignedRoom ?? room.assigned_room),
+      })) : [assignment];
+      return assignments.map(roomAssignment => normalizeUpcomingReservation(
+        roomAssignment,
+        { ...detail, importedReservationNotes },
+        date
+      ));
     });
 
   return importedBatches.flat().filter(
