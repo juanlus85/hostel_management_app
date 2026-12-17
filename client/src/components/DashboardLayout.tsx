@@ -47,7 +47,6 @@ import {
   ShoppingCart,
   ClipboardList,
   Sandwich,
-  DatabaseZap,
   BedDouble
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState, createContext, useContext } from "react";
@@ -96,7 +95,6 @@ const adminMenuItems = [
   { icon: Users, label: "Empleados", path: "/empleados" },
   { icon: Truck, label: "Proveedores", path: "/proveedores" },
   { icon: FileArchive, label: "Cierre Trimestral", path: "/cierre-trimestral" },
-  { icon: DatabaseZap, label: "Importaciones externas", path: "/importaciones-externas" },
   { icon: Settings, label: "Configuracion", path: "/configuracion" },
 ];
 

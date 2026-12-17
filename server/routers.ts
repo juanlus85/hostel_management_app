@@ -2146,6 +2146,9 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
 
   // ==================== DASHBOARD ====================
   dashboard: router({
+    monthlyCashComparison: adminProcedure.query(async () => {
+      return db.getDashboardMonthlyCashComparison();
+    }),
     stats: protectedProcedure
       .input(
         z.object({

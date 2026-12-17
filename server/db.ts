@@ -17,6 +17,7 @@ import { aggregateDailyCashSales } from "../shared/dailyCashSales";
 import { reservationReleasesAssignedRoom } from "../shared/reservationStatus";
 import { aggregateDashboardTrend } from "../shared/dashboardTrend";
 import { aggregateClosedCashSummary } from "../shared/dashboardCashSummary";
+import { buildMonthlyCashComparison, madridCashComparisonDate } from "../shared/monthlyCashComparison";
 import { calculateSafeBoxAccumulations } from "../shared/safeBoxAccumulation";
 import { preserveImportedStayDates } from "../shared/cloudbedsReservationStay";
 import {
@@ -879,6 +880,45 @@ export async function deleteTask(id: number) {
 }
 
 // ==================== DASHBOARD STATS ====================
+export async function getDashboardMonthlyCashComparison(now = new Date()) {
+  const db = await getDb();
+  if (!db) throw new Error("Base de datos no disponible");
+  const asOfDate = madridCashComparisonDate(now);
+  const year = Number(asOfDate.slice(0, 4));
+  const month = Number(asOfDate.slice(5, 7));
+  const [closings, historical] = await Promise.all([
+    db.select({
+      date: cashClosings.date,
+      businessType: businesses.code,
+      zReading: cashClosings.zReading,
+      status: cashClosings.status,
+    })
+      .from(cashClosings)
+      .innerJoin(businesses, eq(cashClosings.businessId, businesses.id))
+      .where(and(
+        gte(cashClosings.date, `${year - 5}-01-01`),
+        lte(cashClosings.date, asOfDate),
+        sql`MONTH(${cashClosings.date}) = ${month}`,
+        eq(cashClosings.status, "closed"),
+        or(eq(businesses.code, "hostel"), eq(businesses.code, "tienda"))
+      )),
+    db.select({
+      id: historicalCashData.id,
+      year: historicalCashData.year,
+      month: historicalCashData.month,
+      businessType: historicalCashData.businessType,
+      totalZ: historicalCashData.totalZ,
+    })
+      .from(historicalCashData)
+      .where(and(
+        gte(historicalCashData.year, year - 5),
+        lt(historicalCashData.year, year),
+        eq(historicalCashData.month, month)
+      )),
+  ]);
+  return buildMonthlyCashComparison(asOfDate, closings, historical);
+}
+
 export async function getDashboardStats(
   businessId: number,
   startDate: string,
