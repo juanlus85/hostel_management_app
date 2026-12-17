@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Inventario from "./Inventario";
 import InventarioProductos from "./InventarioProductos";
 import PedidosGenerales from "./PedidosGenerales";
 import PedidosBocatas from "./PedidosBocatas";
@@ -8,6 +9,7 @@ import PedidosCostco from "./PedidosCostco";
 
 const TAB_IDS = [
   "inventario",
+  "faltantes",
   "generales",
   "bocatas",
   "articulos-costco",
@@ -28,26 +30,29 @@ export default function PedidosUnificado() {
   return (
     <div className="min-w-0 p-3 sm:p-6">
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">
-        Sistema de Pedidos
+        Pedidos e Inventario
       </h1>
       <Tabs value={tab} onValueChange={changeTab} className="min-w-0 w-full">
-        <div className="max-w-full overflow-x-auto pb-1">
-          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:flex sm:h-11 sm:w-max sm:justify-start">
-            <TabsTrigger value="inventario" className="min-h-10 px-3">
+        <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1">
+          <TabsList className="flex h-auto w-max min-w-full gap-1 sm:h-11 sm:min-w-0 sm:justify-start">
+            <TabsTrigger value="inventario" className="min-h-10 whitespace-nowrap px-3">
               Inventario
             </TabsTrigger>
-            <TabsTrigger value="generales" className="min-h-10 px-3">
+            <TabsTrigger value="faltantes" className="min-h-10 whitespace-nowrap px-3">
+              Faltantes
+            </TabsTrigger>
+            <TabsTrigger value="generales" className="min-h-10 whitespace-nowrap px-3">
               Pedidos Generales
             </TabsTrigger>
-            <TabsTrigger value="bocatas" className="min-h-10 px-3">
+            <TabsTrigger value="bocatas" className="min-h-10 whitespace-nowrap px-3">
               Bocatas
             </TabsTrigger>
-            <TabsTrigger value="articulos-costco" className="min-h-10 px-3">
+            <TabsTrigger value="articulos-costco" className="min-h-10 whitespace-nowrap px-3">
               Artículos Costco
             </TabsTrigger>
             <TabsTrigger
               value="pedidos-costco"
-              className="col-span-2 min-h-10 px-3 sm:col-auto"
+              className="min-h-10 whitespace-nowrap px-3"
             >
               Pedidos Costco
             </TabsTrigger>
@@ -55,6 +60,9 @@ export default function PedidosUnificado() {
         </div>
         <TabsContent value="inventario" className="mt-4 min-w-0">
           <InventarioProductos />
+        </TabsContent>
+        <TabsContent value="faltantes" className="mt-4 min-w-0">
+          <Inventario />
         </TabsContent>
         <TabsContent value="generales" className="mt-4 min-w-0">
           <PedidosGenerales />

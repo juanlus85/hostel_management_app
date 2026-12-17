@@ -17,14 +17,27 @@ import {
   Trash2,
   Download,
   RefreshCw,
+  Search,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatInventoryQuantity } from "@shared/inventoryQuantityDisplay";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export default function InventarioProductos() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [stockFilter, setStockFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("category-name");
 
   const { data: products = [], refetch } =
     trpc.inventoryProducts.list.useQuery();
@@ -52,15 +65,49 @@ export default function InventarioProductos() {
     inStock: "",
   });
 
-  // Ordenar productos por categoría
-  const sortedProducts = useMemo(() => {
-    return [...products].sort((a, b) => {
-      const catA = a.category || "Sin categoría";
-      const catB = b.category || "Sin categoría";
-      if (catA !== catB) return catA.localeCompare(catB);
-      return a.name.localeCompare(b.name);
+  const categories = useMemo(
+    () => Array.from(new Set(
+      products
+        .map(product => product.category?.trim())
+        .filter((category): category is string => Boolean(category))
+    )).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
+
+  const visibleProducts = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase("es-ES");
+    const filtered = products.filter(product => {
+      const searchable = [product.name, product.category, product.ref, product.handle]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("es-ES");
+      const stock = Number.parseFloat(String(product.inStock)) || 0;
+      const matchesSearch = !query || searchable.includes(query);
+      const matchesCategory = categoryFilter === "all" || (product.category || "") === categoryFilter;
+      const matchesStock =
+        stockFilter === "all" ||
+        (stockFilter === "available" && stock > 0) ||
+        (stockFilter === "empty" && stock <= 0);
+      return matchesSearch && matchesCategory && matchesStock;
     });
-  }, [products]);
+
+    return filtered.sort((a, b) => {
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "stock-desc") {
+        return (Number.parseFloat(String(b.inStock)) || 0) - (Number.parseFloat(String(a.inStock)) || 0);
+      }
+      const categoryResult = (a.category || "Sin categoría").localeCompare(b.category || "Sin categoría");
+      return categoryResult || a.name.localeCompare(b.name);
+    });
+  }, [products, searchTerm, categoryFilter, stockFilter, sortBy]);
+
+  const hasFilters = Boolean(searchTerm || categoryFilter !== "all" || stockFilter !== "all");
+
+  const clearFilters = () => {
+    setSearchTerm("");
+    setCategoryFilter("all");
+    setStockFilter("all");
+  };
 
   const handleCreate = async () => {
     if (!formData.name.trim()) {
@@ -240,7 +287,12 @@ export default function InventarioProductos() {
       "Precio",
       "En inventario",
     ];
-    const rows = sortedProducts.map(p => [
+    const rows = [...products]
+      .sort((a, b) => {
+        const categoryResult = (a.category || "Sin categoría").localeCompare(b.category || "Sin categoría");
+        return categoryResult || a.name.localeCompare(b.name);
+      })
+      .map(p => [
       p.handle || "",
       p.ref || "",
       p.name,
@@ -248,7 +300,7 @@ export default function InventarioProductos() {
       p.cost,
       p.price,
       p.inStock,
-    ]);
+      ]);
 
     const csv = [headers, ...rows].map(row => row.join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -274,13 +326,14 @@ export default function InventarioProductos() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-2xl font-bold">Catálogo de Productos</h2>
-        <div className="flex gap-2">
+        <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
           <Button
             variant="outline"
             onClick={() => syncLoyverseMutation.mutate()}
             disabled={syncLoyverseMutation.isPending}
+            className="w-full justify-center sm:w-auto"
           >
             <RefreshCw
               className={`mr-2 h-4 w-4 ${syncLoyverseMutation.isPending ? "animate-spin" : ""}`}
@@ -289,14 +342,14 @@ export default function InventarioProductos() {
               ? "Actualizando stock…"
               : "Sincronizar stock Loyverse"}
           </Button>
-          <Button variant="outline" onClick={handleExportCSV}>
+          <Button variant="outline" onClick={handleExportCSV} className="w-full justify-center sm:w-auto">
             <Download className="mr-2 h-4 w-4" />
             Exportar CSV
           </Button>
 
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full justify-center sm:w-auto">
                 <Upload className="mr-2 h-4 w-4" />
                 Importar CSV
               </Button>
@@ -338,7 +391,7 @@ export default function InventarioProductos() {
 
           <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
             <DialogTrigger asChild>
-              <Button>
+              <Button className="w-full justify-center sm:w-auto">
                 <Plus className="mr-2 h-4 w-4" />
                 Nuevo Producto
               </Button>
@@ -408,8 +461,66 @@ export default function InventarioProductos() {
         </div>
       </div>
 
-      <div className="border rounded-lg overflow-hidden">
-        <table className="w-full">
+      <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(16rem,1fr)_12rem_12rem_12rem] sm:items-center">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchTerm}
+            onChange={event => setSearchTerm(event.target.value)}
+            placeholder="Buscar por nombre, categoría, REF o handle…"
+            aria-label="Buscar en el catálogo de productos"
+            className="pl-9"
+          />
+        </div>
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger aria-label="Filtrar por categoría">
+            <SelectValue placeholder="Todas las categorías" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas las categorías</SelectItem>
+            {categories.map(category => (
+              <SelectItem key={category} value={category}>{category}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={stockFilter} onValueChange={setStockFilter}>
+          <SelectTrigger aria-label="Filtrar por stock">
+            <SelectValue placeholder="Cualquier stock" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Cualquier stock</SelectItem>
+            <SelectItem value="available">Con stock</SelectItem>
+            <SelectItem value="empty">Sin stock</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="flex gap-2">
+          <Select value={sortBy} onValueChange={setSortBy}>
+            <SelectTrigger aria-label="Ordenar catálogo" className="flex-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="category-name">Categoría y nombre</SelectItem>
+              <SelectItem value="name">Nombre</SelectItem>
+              <SelectItem value="stock-desc">Stock mayor primero</SelectItem>
+            </SelectContent>
+          </Select>
+          {hasFilters && (
+            <Button type="button" variant="ghost" size="icon" onClick={clearFilters} title="Limpiar filtros" aria-label="Limpiar filtros">
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+        <span>
+          Mostrando {visibleProducts.length} de {products.length} producto{products.length !== 1 ? "s" : ""}
+        </span>
+        {hasFilters && <span className="hidden sm:inline">Puedes combinar búsqueda, categoría y stock.</span>}
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[680px]">
           <thead className="bg-muted">
             <tr>
               <th className="text-left p-3">Nombre</th>
@@ -421,7 +532,7 @@ export default function InventarioProductos() {
             </tr>
           </thead>
           <tbody>
-            {sortedProducts.map(product => (
+            {visibleProducts.map(product => (
               <tr key={product.id} className="border-t hover:bg-muted/50">
                 <td className="p-3 font-medium">{product.name}</td>
                 <td className="p-3 text-sm">{product.category}</td>
@@ -454,6 +565,13 @@ export default function InventarioProductos() {
                 </td>
               </tr>
             ))}
+            {visibleProducts.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-10 text-center text-muted-foreground">
+                  No hay productos que coincidan con los filtros seleccionados.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

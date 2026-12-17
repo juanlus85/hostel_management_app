@@ -69,9 +69,8 @@ const menuItems = [
   { icon: Wallet, label: "Caja", path: "/caja" },
   { icon: Receipt, label: "Facturas", path: "/facturas" },
   { icon: DollarSign, label: "Gastos/Ingresos", path: "/otros-gastos", adminOnly: true },
-  { icon: ShoppingCart, label: "Pedidos", path: "/pedidos", adminOnly: true },
+  { icon: ShoppingCart, label: "Pedidos e Inventario", path: "/pedidos" },
   { icon: ClipboardList, label: "Check-in", path: "/checkin", staffOnly: true },
-  { icon: Package, label: "Inventario", path: "/inventario" },
   { icon: AlertTriangle, label: "Incidencias", path: "/incidencias" },
   { icon: CheckSquare, label: "Tareas", path: "/tareas" },
   { icon: Sparkles, label: "Housekeeping", path: "/housekeeping" },
@@ -82,7 +81,7 @@ const housekeepingMenuItems = [
   { icon: BedDouble, label: "Disponibilidad Hostel", path: "/disponibilidad-hostel" },
   { icon: CheckSquare, label: "Tareas", path: "/tareas" },
   { icon: AlertTriangle, label: "Incidencias", path: "/incidencias" },
-  { icon: Package, label: "Inventario", path: "/inventario" },
+  { icon: Package, label: "Pedidos e Inventario", path: "/pedidos" },
   { icon: LayoutDashboard, label: "Housekeeping", path: "/housekeeping" },
 ];
 
