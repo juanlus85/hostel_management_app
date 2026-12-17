@@ -4,7 +4,7 @@ La aplicación conserva React, TypeScript y los componentes existentes en el cli
 
 ## Comparativo mensual de cajas
 
-`client/src/pages/Home.tsx` incorpora `MonthlyCashDashboard` únicamente para administradores, después de las acciones rápidas. El bloque consulta `dashboard.monthlyCashComparison`, protegido mediante `adminProcedure`, y muestra siempre Hostel y Tienda, independientemente de los filtros generales del dashboard. Las dos vistas de comparación reutilizan la misma respuesta: cambiar entre mes completo y hasta el mismo día no provoca nuevas lecturas.
+`client/src/pages/Home.tsx` incorpora `MonthlyCashDashboard` únicamente para administradores, después de las acciones rápidas. El bloque consulta `dashboard.monthlyCashComparison`, protegido mediante `adminProcedure`, y muestra siempre Hostel y Tienda, independientemente de los filtros generales del dashboard. Las dos vistas de comparación reutilizan la misma respuesta: cambiar entre mes completo y hasta el mismo día no provoca nuevas lecturas. Cada tarjeta ordena sus filas por año descendente, con el año actual primero, sin modificar los datos de la consulta ni sus cálculos.
 
 `server/db.ts` lee exclusivamente `cash_closings` y `historical_cash_data` mediante dos consultas acotadas al mismo mes y a seis años. Los negocios se resuelven mediante `businesses.code`, sin asumir IDs ni clasificar otros negocios como Tienda. No hay escrituras, migraciones ni consultas a Cloudbeds o Loyverse.
 

@@ -39,7 +39,7 @@ export function MonthlyCashBusinessCard({
     })),
     { year: Number(asOfDate.slice(0, 4)), total: data.currentTotal, percent: null,
       period: `Hasta ${displayDate(asOfDate)}`, current: true },
-  ];
+  ].sort((a, b) => b.year - a.year);
 
   return (
     <Card className="min-w-0 overflow-hidden">

@@ -69,6 +69,20 @@ describe("Dashboard: comparativo mensual administrativo", () => {
     expect(html).toContain("Sin datos");
   });
 
+  it.each([
+    ["hostel", "month"], ["hostel", "through-day"],
+    ["tienda", "month"], ["tienda", "through-day"],
+  ] as const)("ordena %s en %s desde el año actual al más antiguo", (business, mode) => {
+    const result = data();
+    const html = renderToStaticMarkup(createElement(MonthlyCashBusinessCard, {
+      business, data: result[business], asOfDate: result.asOfDate, mode,
+    }));
+    const displayedYears = [...html.matchAll(/<p class="text-sm font-semibold">(\d{4})/g)]
+      .map(match => Number(match[1]));
+    expect(displayedYears).toEqual([2026, 2025, 2024, 2023, 2022, 2021]);
+    expect(result[business].years.map(row => row.year)).toEqual([2021, 2022, 2023, 2024, 2025]);
+  });
+
   it("no presenta históricos mensuales como si fueran diarios disponibles", () => {
     const result = data();
     const html = renderToStaticMarkup(createElement(MonthlyCashBusinessCard, {
