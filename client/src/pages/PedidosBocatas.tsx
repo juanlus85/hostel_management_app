@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Copy, Save, RotateCcw, RefreshCw, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { BocatasWeeklySalesNote } from "@/components/BocatasWeeklySalesNote";
 import {
   PRODUCT_GROUPS,
   reconcileBocatasProducts,
@@ -40,6 +41,13 @@ export default function PedidosBocatas() {
     trpc.inventoryProducts.loyverseBindings.useQuery();
   const setLoyverseBinding =
     trpc.inventoryProducts.setLoyverseBinding.useMutation();
+  const previousWeekSales = trpc.chefOrders.previousWeekSales.useQuery(undefined, {
+    enabled: products.some(product => Boolean(product.loyverseProductHandle)),
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
+  });
   const syncLoyverseMutation = trpc.inventoryProducts.syncLoyverse.useMutation({
     onSuccess: result => {
       toast.success(`Stock actualizado: ${result.total} productos de Loyverse`);
@@ -187,14 +195,14 @@ export default function PedidosBocatas() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
         <div>
           <h2 className="text-2xl font-bold">Pedidos Bocatas del Chef</h2>
           <p className="text-sm text-muted-foreground">
             Gestión especializada con cálculos automáticos y guardado automático
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => syncLoyverseMutation.mutate()}
@@ -292,7 +300,15 @@ export default function PedidosBocatas() {
                           key={actualIndex}
                           className={`border-b hover:bg-blue-50 ${hasOrder ? "bg-blue-50" : ""}`}
                         >
-                          <td className="p-3 font-medium">{product.name}</td>
+                          <td className="p-3 font-medium">
+                            {product.name}
+                            <BocatasWeeklySalesNote
+                              handle={product.loyverseProductHandle}
+                              data={previousWeekSales.data}
+                              pending={previousWeekSales.isLoading}
+                              error={previousWeekSales.isError}
+                            />
+                          </td>
                           <td className="p-2">
                             <Select
                               value={

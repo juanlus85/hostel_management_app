@@ -42,6 +42,7 @@ import {
 } from "../shared/provisionalExternalCash";
 import { isValidStoreBusinessDate } from "../shared/storeDailyStats";
 import { fetchStoreDailyStats } from "./storeDailyStats";
+import { fetchBocatasPreviousWeekSales } from "./bocatasWeeklySales";
 import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
 import { findAccessCodeForRoom } from "../shared/accessCodes";
@@ -3302,6 +3303,9 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
 
   // ==================== CHEF SANDWICH ORDERS ====================
   chefOrders: router({
+    previousWeekSales: adminProcedure.query(async () => {
+      return fetchBocatasPreviousWeekSales();
+    }),
     list: adminProcedure.query(async () => {
       return db.getAllChefOrders();
     }),

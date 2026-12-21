@@ -30,7 +30,7 @@ export function getLoyverseOperationalWindow(date: string) {
   return { start: start.toISOString(), end: end.toISOString() };
 }
 
-export async function fetchLoyverseReceipts(accessToken: string, createdAtMin: string, createdAtMax: string) {
+export async function fetchLoyverseReceipts(accessToken: string, createdAtMin: string, createdAtMax: string, options?: { requireComplete?: boolean }) {
   type LoyversePayload = { receipts?: Array<Record<string, unknown>>; cursor?: string; errors?: Array<{ details?: string }> };
   const allReceipts: Array<Record<string, unknown>> = [];
   let cursor: string | undefined;
@@ -43,6 +43,7 @@ export async function fetchLoyverseReceipts(accessToken: string, createdAtMin: s
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
       redirect: "manual",
+      ...(options?.requireComplete ? { signal: AbortSignal.timeout(15_000) } : {}),
     });
     const responseText = await response.text();
     let payload: LoyversePayload;
@@ -55,8 +56,14 @@ export async function fetchLoyverseReceipts(accessToken: string, createdAtMin: s
     if (!response.ok) {
       throw new Error(payload.errors?.map((error) => error.details).filter(Boolean).join(" · ") || `Loyverse respondió HTTP ${response.status}`);
     }
+    if (options?.requireComplete && !Array.isArray(payload.receipts)) {
+      throw new Error("Loyverse no devolvió una lista válida de tickets; las ventas no están disponibles.");
+    }
     allReceipts.push(...(payload.receipts || []));
     if (!payload.cursor) break;
+    if (options?.requireComplete && (payload.cursor === cursor || page === 19)) {
+      throw new Error("No se pudo completar la lectura de tickets de Loyverse; no se mostrarán ventas parciales.");
+    }
     cursor = payload.cursor;
   }
   return allReceipts;
