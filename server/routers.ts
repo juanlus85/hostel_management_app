@@ -43,6 +43,7 @@ import {
 import { isValidStoreBusinessDate } from "../shared/storeDailyStats";
 import { fetchStoreDailyStats } from "./storeDailyStats";
 import { fetchBocatasPreviousWeekSales } from "./bocatasWeeklySales";
+import { getStoreSalesHistory, syncStoreSalesHistory, exportStoreSalesHistoryCsv } from "./storeSalesHistory";
 import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
 import { findAccessCodeForRoom } from "../shared/accessCodes";
@@ -365,6 +366,22 @@ async function getExternalReservationWelcomeContext(
 export const appRouter = router({
   system: systemRouter,
   costco: costcoRouter,
+  storeSalesHistory: router({
+    get: adminProcedure.input(z.object({
+      fromDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+      toDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+      groupBy: z.enum(["day", "week", "month", "year"]),
+      sortBy: z.enum(["amount", "quantity"]),
+    })).query(({ input }) => getStoreSalesHistory(input)),
+    sync: adminProcedure.input(z.object({
+      fromDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+      toDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+    })).mutation(({ input }) => syncStoreSalesHistory(input)),
+    exportCsv: adminProcedure.input(z.object({
+      fromDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+      toDate: z.string().refine(isValidStoreBusinessDate, "Fecha no válida"),
+    })).query(({ input }) => exportStoreSalesHistoryCsv(input)),
+  }),
   // Global utility procedures
   utils: router({
     // Get available years from database (for all modules)

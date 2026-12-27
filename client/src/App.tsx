@@ -31,6 +31,7 @@ import CheckinOnlinePublico from "./pages/CheckinOnlinePublico";
 import TabletRegistroPolicia from "./pages/TabletRegistroPolicia";
 import ImportacionesExternas from "./pages/ImportacionesExternas";
 import DisponibilidadHostel from "./pages/DisponibilidadHostel";
+import EstadisticasTienda from "./pages/EstadisticasTienda";
 
 function Router() {
   return (
@@ -58,6 +59,7 @@ function Router() {
         <Route path="/housekeeping" component={Housekeeping} />
         <Route path="/otros-gastos" component={OtrosGastos} />
         <Route path="/resumen-semanal" component={ResumenSemanal} />
+        <Route path="/estadisticas-tienda" component={EstadisticasTienda} />
         <Route path="/cajas-f" component={CajasF} />
         <Route path="/codigos-acceso" component={CodigosAcceso} />
         <Route path="/historico-cajas" component={HistoricoCajas} />

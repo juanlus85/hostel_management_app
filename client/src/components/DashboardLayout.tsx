@@ -90,6 +90,7 @@ const tabletMenuItems = [
 
 const adminMenuItems = [
   { icon: BarChart3, label: "Resumen Semanal", path: "/resumen-semanal" },
+  { icon: Store, label: "Estadísticas Tienda", path: "/estadisticas-tienda" },
   { icon: History, label: "Histórico de Cajas", path: "/historico-cajas" },
   { icon: Vault, label: "Cajas F", path: "/cajas-f" },
   { icon: Users, label: "Empleados", path: "/empleados" },

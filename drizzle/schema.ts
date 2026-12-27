@@ -7,6 +7,8 @@ import {
   varchar,
   decimal,
   boolean,
+  primaryKey,
+  index,
 } from "drizzle-orm/mysql-core";
 
 // ==================== USERS ====================
@@ -1199,3 +1201,41 @@ export type ExternalReservationCommunication =
   typeof externalReservationCommunications.$inferSelect;
 export type InsertExternalReservationCommunication =
   typeof externalReservationCommunications.$inferInsert;
+
+// ==================== ARCHIVO DE VENTAS TIENDA ====================
+// Totales por jornada 07:00–07:00 Europe/Madrid; no se guardan tickets ni PII.
+export const storeProductSalesDaily = mysqlTable(
+  "store_product_sales_daily",
+  {
+    sourceStoreId: varchar("sourceStoreId", { length: 36 }).notNull(),
+    date: varchar("date", { length: 10 }).notNull(),
+    itemId: varchar("itemId", { length: 36 }).notNull(),
+    variantId: varchar("variantId", { length: 36 }).notNull(),
+    productHandle: varchar("productHandle", { length: 100 }).notNull(),
+    name: varchar("name", { length: 255 }).notNull(),
+    sku: varchar("sku", { length: 255 }).notNull(),
+    quantity: decimal("quantity", { precision: 16, scale: 3 }).notNull(),
+    amount: decimal("amount", { precision: 16, scale: 2 }).notNull(),
+    createdAt: timestamp("createdAt", { fsp: 3 }).defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt", { fsp: 3 }).defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.sourceStoreId, table.date, table.itemId, table.variantId] }),
+    index("store_product_sales_daily_date_idx").on(table.date),
+  ]
+);
+
+export const storeSalesSyncDays = mysqlTable("store_sales_sync_days", {
+  date: varchar("date", { length: 10 }).primaryKey(),
+  status: mysqlEnum("status", ["complete", "partial"]).notNull(),
+  receiptCount: int("receiptCount").default(0).notNull(),
+  // NULL existe únicamente mientras la transacción mantiene el bloqueo inicial.
+  syncedAt: timestamp("syncedAt", { fsp: 3 }),
+  createdAt: timestamp("createdAt", { fsp: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { fsp: 3 }).defaultNow().onUpdateNow().notNull(),
+});
+
+export type StoreProductSalesDaily = typeof storeProductSalesDaily.$inferSelect;
+export type InsertStoreProductSalesDaily = typeof storeProductSalesDaily.$inferInsert;
+export type StoreSalesSyncDay = typeof storeSalesSyncDays.$inferSelect;
+export type InsertStoreSalesSyncDay = typeof storeSalesSyncDays.$inferInsert;
