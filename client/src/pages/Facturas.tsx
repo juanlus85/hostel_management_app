@@ -52,7 +52,7 @@ export default function Facturas() {
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
   const [totalAmount, setTotalAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | "">("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | "">("cuenta_bancaria");
   const [notes, setNotes] = useState("");
   const [hasVAT, setHasVAT] = useState(true);
   const [missingInvoiceDocument, setMissingInvoiceDocument] = useState(false);
@@ -248,7 +248,7 @@ export default function Facturas() {
     setInvoiceNumber("");
     setInvoiceDate(new Date().toISOString().split('T')[0]);
     setTotalAmount("");
-    setPaymentMethod("");
+    setPaymentMethod("cuenta_bancaria");
     setNotes("");
     setHasVAT(true);
     setMissingInvoiceDocument(false);

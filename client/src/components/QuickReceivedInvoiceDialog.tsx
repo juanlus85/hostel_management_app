@@ -63,7 +63,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [totalAmount, setTotalAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("cuenta_bancaria");
   const [notes, setNotes] = useState("");
   const [hasVAT, setHasVAT] = useState(true);
   const [missingInvoiceDocument, setMissingInvoiceDocument] = useState(false);
@@ -93,7 +93,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
     setInvoiceNumber("");
     setInvoiceDate(today());
     setTotalAmount("");
-    setPaymentMethod("");
+    setPaymentMethod("cuenta_bancaria");
     setNotes("");
     setHasVAT(true);
     setMissingInvoiceDocument(false);
