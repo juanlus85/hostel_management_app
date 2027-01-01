@@ -46,6 +46,8 @@ En el VPS se configurará `PUBLIC_APP_URL` con la URL HTTPS pública de la aplic
 
 La interfaz mantiene la versión y fecha/hora de preparación de cada entrega.
 
+La aplicación utiliza el logo oficial de The Spot Central Hostel como favicon, servido desde archivos locales para no depender de una web externa. Este cambio no modifica el menú, las reservas, los precios ni la mensajería y no requiere SQL nuevo.
+
 ## Guardado y subida de versiones
 
 Cada nueva versión terminada se guarda en Manus y se sube también a `juanlus85/hostel_management_app` en GitHub, sin solicitar una nueva autorización para esa subida. Se conserva la historia existente y no se hace force-push. Manus continúa como repositorio canónico y GitHub como copia separada. Esta autorización no habilita publicar la web ni desplegar al VPS automáticamente.

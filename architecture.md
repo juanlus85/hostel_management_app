@@ -28,6 +28,8 @@ La página consulta primero el archivo local y sincroniza los últimos 30 días 
 
 «Pedidos e Inventario» está unificado. «Importaciones externas» mantiene ruta y servicios por compatibilidad, sin entrada de menú. Hostel usa acento cian y Tienda violeta; los porcentajes no dependen solo del color. `shared/appRelease.ts` identifica cada entrega.
 
+`client/index.html` referencia el favicon del hostel en `client/public`, con PNG e ICO multirresolución y rutas desde la raíz. Se reutiliza el logo oficial sin rediseñarlo; los iconos quedan incluidos en la compilación y no realizan solicitudes a la web del hostel.
+
 ## Compositor de mensajes y pago previo
 
 La interfaz reutiliza el estilo shadcn actual y sustituye los bloques de botones de `AvailabilityReservations` por un compositor responsive dentro de la misma pestaña. Selecciona idioma, finalidad, entrega y canal antes de generar; el borrador editable queda vinculado al flujo y no se crea otra invitación al cambiar de canal o enviar un texto editado. Los endpoints anteriores de `ImportacionesExternas` permanecen compatibles. Un contrato compartido distinguirá `early`, `access`, `manual` y `direct`; no se deducirá pre-check-in de `sendCodes === false`.
