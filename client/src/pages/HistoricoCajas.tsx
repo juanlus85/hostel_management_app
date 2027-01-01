@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { cumulativeMonthlySeries, toggleSelectedYear } from "@shared/historicalAccumulated";
-import { isFutureHostelForecastMonth } from "@shared/hostelForecastMonth";
+import { isHostelForecastMonth } from "@shared/hostelForecastMonth";
 import HistoricalMonthForecast from "@/components/HistoricalMonthForecast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -583,7 +583,7 @@ export default function HistoricoCajas() {
           <Card>
             <CardHeader>
               <CardTitle>Hostel Mensual</CardTitle>
-              <CardDescription>Histórico mensual del hostel · pasa el ratón o toca un mes futuro para ver sus reservas.</CardDescription>
+              <CardDescription>Histórico mensual del hostel · pasa el ratón o toca el mes en curso o uno futuro para ver sus reservas.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -610,7 +610,7 @@ export default function HistoricoCajas() {
                           <TableCell className="font-medium">{year}</TableCell>
                           {Array.from({ length: 12 }, (_, i) => i + 1).map(month => (
                             <TableCell key={month} className="text-right">
-                              {isFutureHostelForecastMonth(year, month) ? (
+                              {isHostelForecastMonth(year, month) ? (
                                 <HistoricalMonthForecast year={year} month={month}>
                                   {hostelMonthlyTable[year]?.[month] ? `€${parseFloat(hostelMonthlyTable[year][month]).toFixed(0)}` : '-'}
                                 </HistoricalMonthForecast>

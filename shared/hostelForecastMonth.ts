@@ -1,6 +1,6 @@
 import { madridDateParts } from "./provisionalExternalCash";
 
-export function isFutureHostelForecastMonth(
+export function isHostelForecastMonth(
   year: number,
   month: number,
   now: Date = new Date(),
@@ -11,7 +11,7 @@ export function isFutureHostelForecastMonth(
   const { date } = madridDateParts(now);
   const currentYear = Number(date.slice(0, 4));
   const currentMonth = Number(date.slice(5, 7));
-  return year === currentYear && month > currentMonth;
+  return year === currentYear && month >= currentMonth;
 }
 
 export function hostelForecastReferenceDate(
@@ -19,11 +19,12 @@ export function hostelForecastReferenceDate(
   month: number,
   now: Date = new Date(),
 ): Date {
-  if (!isFutureHostelForecastMonth(year, month, now)) {
+  if (!isHostelForecastMonth(year, month, now)) {
     throw new Error(
-      "El mes de previsión debe ser un mes futuro del año actual en horario de Madrid.",
+      "El mes de previsión debe ser el mes en curso o un mes futuro del año actual en horario de Madrid.",
     );
   }
+  if (month === Number(madridDateParts(now).date.slice(5, 7))) return now;
   const monthText = String(month).padStart(2, "0");
   return new Date(`${year}-${monthText}-01T12:00:00Z`);
 }
