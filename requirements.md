@@ -30,6 +30,8 @@ La fuente son informes oficiales de Cloudbeds, con las variables ya configuradas
 
 Los datos ausentes, cobertura incompleta, errores, divisores cero y permisos insuficientes se distinguen de ceros reales. Una falta de acceso al desglose no impide mostrar el resumen general que sí se haya obtenido. No se utiliza el calendario local de 15 días como histórico completo. Hay caché corta, deduplicación y actualización manual, sin consultas periódicas ni creación de informes remotos. Diseño responsive, fórmulas visibles y exportación CSV del informe mostrado. No cambia cajas, totales contables, calendario, precios ni orden de habitaciones y no requiere nuevas tablas SQL.
 
+Las fechas diarias de la respuesta admiten ISO completo, ISO con hora y etiquetas MM-DD asociadas al año del informe. Se conserva el día civil de estancia sin convertirlo de zona horaria; se siguen rechazando fechas imposibles, ambiguas, duplicadas o fuera del periodo. Si una fecha no se puede leer, el aviso incluye el valor recibido y el periodo consultado, sin mostrar credenciales ni datos de huéspedes.
+
 ## Pedidos e Inventario
 
 El único menú «Pedidos e Inventario» incluye Inventario, Faltantes, Pedidos Generales, Bocatas, Artículos Costco y Pedidos Costco. Faltantes conserva datos, acciones y ruta anterior. El catálogo permite buscar por nombre, categoría, REF o handle, filtrar categoría y stock, ordenar y limpiar filtros; conserva exportación CSV y todas las acciones existentes. Se adapta a móvil.

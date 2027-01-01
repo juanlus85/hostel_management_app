@@ -110,6 +110,18 @@ function yearRanges(input: RevenueInput): YearRange[] {
   }
   return result;
 }
+function cloudbedsRevenueDate(value: unknown, year: string): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const monthDay = /^(\d{2})-(\d{2})$/.exec(text);
+  if (monthDay) {
+    const date = `${year}-${monthDay[1]}-${monthDay[2]}`;
+    return isRevenueDate(date) ? date : null;
+  }
+  // This field labels a stay day, not an instant: never shift it through UTC.
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(text);
+  return iso && isRevenueDate(iso[1]) ? iso[1] : null;
+}
 function parseDaily(payload: unknown, range: YearRange): RevenueDailyRow[] {
   const root = object(payload);
   if (
@@ -125,25 +137,28 @@ function parseDaily(payload: unknown, range: YearRange): RevenueDailyRow[] {
   const dates = new Set<string>();
   return root.results.map(value => {
     const row = object(value);
+    const date = cloudbedsRevenueDate(row?.date, range.year);
     if (
       !row ||
-      typeof row.date !== "string" ||
-      !isRevenueDate(row.date) ||
-      row.date < range.fromDate ||
-      row.date > range.toDate ||
-      row.date.slice(0, 4) !== range.year
+      !date ||
+      date < range.fromDate ||
+      date > range.toDate ||
+      date.slice(0, 4) !== range.year
     ) {
+      const received = typeof row?.date === "string"
+        ? JSON.stringify(row.date.slice(0, 80))
+        : "ausente o no textual";
       throw new Error(
-        "Cloudbeds devolvió una fecha inválida o fuera del periodo solicitado."
+        `Cloudbeds devolvió una fecha inválida o fuera del periodo solicitado: ${received}. Periodo: ${range.fromDate} – ${range.toDate}.`
       );
     }
-    if (dates.has(row.date))
+    if (dates.has(date))
       throw new Error("Cloudbeds devolvió días duplicados.");
-    dates.add(row.date);
+    dates.add(date);
     if (finite(row.occupancy, "ocupación oficial") < 0)
       throw new Error("Cloudbeds devolvió ocupación no válida.");
     return {
-      date: row.date,
+      date,
       roomRevenue: money(row.revenue),
       roomsSold: nights(row.accommodations_booked, "noches vendidas"),
       // Never derive capacity from the rounded official occupancy percentage.

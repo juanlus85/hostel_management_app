@@ -143,6 +143,38 @@ describe("Cloudbeds Revenue Management HTTP service", () => {
     expect(report.trend.map(row => row.phase)).toEqual(["current", "future"]);
     expect(report.byRoom).toEqual([]);
   });
+  it.each([
+    ["MM-DD", "01-01", "01-02"],
+    ["ISO timestamps", "2027-01-01T00:00:00Z", "2027-01-02T00:00:00.000Z"],
+    ["SQL timestamps", "2027-01-01 00:00:00", "2027-01-02 13:45:59"],
+    ["offset timestamps", "2027-01-01T00:00:00+14:00", "2027-01-02T23:00:00-12:00"],
+    ["surrounding whitespace", " 2027-01-01 ", " 01-02 "],
+  ])("normalizes %s to stay dates without changing daily KPIs", async (_format, first, second) => {
+    http.mockResolvedValue(json({ year: 2027, results: [daily(first), daily(second, 200.05, 1, 4)] }));
+    const report = await core();
+    expect(report.trend.map(row => row.startDate)).toEqual([input.fromDate, input.toDate]);
+    expect(report.coverage.missingDays).toEqual([]);
+    expect(report.totals).toMatchObject({ roomRevenue: 300.05, roomsSold: 3, roomsAvailable: 8, occupancy: 37.5 });
+  });
+  it("uses each requested report year for month-day labels across years", async () => {
+    http.mockImplementation(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      return json({ year: Number(body.report_year), results: [daily(body.period_start, 10)] });
+    });
+    const report = await service.fetchCloudbedsRevenueReport("key", "99", {
+      fromDate: "2028-12-31", toDate: "2029-01-01", groupBy: "day",
+    }, { includeBreakdowns: false, now });
+    expect(report.trend.map(row => row.startDate)).toEqual(["2028-12-31", "2029-01-01"]);
+    expect(report.totals.roomRevenue).toBe(20);
+  });
+  it("rejects duplicates after normalizing different date representations", async () => {
+    http.mockResolvedValue(json({ year: 2027, results: [daily("01-01"), daily("2027-01-01T00:00:00Z")] }));
+    await expect(core()).rejects.toThrow("días duplicados");
+  });
+  it.each(["02-29", "02-30", "2027-01-01T25:00:00Z", "2027-01-01 arbitrary text", "01/02/2027"])("still rejects invalid or ambiguous dates with the exact value: %s", async date => {
+    http.mockResolvedValue(json({ year: 2027, results: [daily(date)] }));
+    await expect(core()).rejects.toThrow(JSON.stringify(date));
+  });
   it("splits a leap-year boundary into exact year-limited requests", async () => {
     const period: RevenueInput = {
       fromDate: "2028-12-31",
