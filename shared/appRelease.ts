@@ -1,1 +1,1 @@
-export const APP_RELEASE_LABEL = "Versión v134. 01/01/2027 20:22";
+export const APP_RELEASE_LABEL = "Versión v135. 01/01/2027 20:34";

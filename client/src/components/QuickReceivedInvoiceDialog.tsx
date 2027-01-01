@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { findCommercialSupplier } from "@shared/supplierMatching";
 import { getSupportedInvoiceContentType } from "@shared/invoiceUpload";
+import { MissingInvoiceDocumentOption } from "@/components/MissingInvoiceDocumentOption";
 
 const PAYMENT_METHODS = [
   { value: "cuenta_bancaria", label: "Cuenta Bancaria" },
@@ -65,6 +66,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
   const [notes, setNotes] = useState("");
   const [hasVAT, setHasVAT] = useState(true);
+  const [missingInvoiceDocument, setMissingInvoiceDocument] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isProcessingOCR, setIsProcessingOCR] = useState(false);
@@ -72,7 +74,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
 
   const createInvoice = trpc.invoices.create.useMutation({
     onSuccess: () => {
-      toast.success("Factura registrada correctamente");
+      toast.success(missingInvoiceDocument ? "Gasto registrado y PDF guardado correctamente" : "Factura registrada correctamente");
       utils.invoices.list.invalidate();
       utils.dashboard.stats.invalidate();
       utils.dashboard.supplierExpenses.invalidate();
@@ -94,6 +96,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
     setPaymentMethod("");
     setNotes("");
     setHasVAT(true);
+    setMissingInvoiceDocument(false);
     setImageFile(null);
     setImagePreview(null);
     setIsProcessingOCR(false);
@@ -136,6 +139,10 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
   };
 
   const handleFile = async (file: File) => {
+    if (missingInvoiceDocument) {
+      toast.error("Desmarca Gasto Sin Factura Disponible para adjuntar una factura");
+      return;
+    }
     const contentType = getSupportedInvoiceContentType(file);
     if (!contentType) {
       toast.error("Adjunta un PDF, JPG, PNG o WEBP de una factura");
@@ -174,7 +181,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
 
     let imageUrl: string | undefined;
     let imageKey: string | undefined;
-    if (imageFile) {
+    if (imageFile && !missingInvoiceDocument) {
       const contentType = getSupportedInvoiceContentType(imageFile);
       if (!contentType) return;
       try {
@@ -204,6 +211,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
       paymentMethod: paymentMethod || undefined,
       hasVAT,
       notes: notes.trim() || undefined,
+      missingInvoiceDocument,
       imageUrl,
       imageKey,
     });
@@ -236,8 +244,8 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
             <Label>Foto del ticket/factura o PDF</Label>
             <input ref={fileInputRef} type="file" accept="image/*,application/pdf" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) handleFile(file); event.target.value = ""; }} />
             <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:gap-4">
-              <Button type="button" variant="outline" className="min-w-0 flex-1" onClick={() => fileInputRef.current?.click()}><Camera className="mr-2 h-4 w-4" />Hacer foto</Button>
-              <Button type="button" variant="outline" className="min-w-0 flex-1" onClick={() => { fileInputRef.current?.removeAttribute("capture"); fileInputRef.current?.click(); fileInputRef.current?.setAttribute("capture", "environment"); }}><Upload className="mr-2 h-4 w-4" />Subir archivo</Button>
+              <Button type="button" variant="outline" className="min-w-0 flex-1" disabled={missingInvoiceDocument} onClick={() => fileInputRef.current?.click()}><Camera className="mr-2 h-4 w-4" />Hacer foto</Button>
+              <Button type="button" variant="outline" className="min-w-0 flex-1" disabled={missingInvoiceDocument} onClick={() => { fileInputRef.current?.removeAttribute("capture"); fileInputRef.current?.click(); fileInputRef.current?.setAttribute("capture", "environment"); }}><Upload className="mr-2 h-4 w-4" />Subir archivo</Button>
             </div>
             {imagePreview && <div className="mt-2 min-w-0 space-y-2"><div className="grid min-w-0 grid-cols-1 gap-2">{imagePreview.startsWith("pdf:") ? <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted p-4"><FileText className="h-8 w-8 shrink-0 text-red-500" /><span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">{imagePreview.replace("pdf:", "")}</span></div> : <img src={imagePreview} alt="Vista previa de la factura" className="max-h-48 max-w-full rounded-lg border object-contain" />}<Button size="sm" variant="destructive" className="justify-self-end" onClick={() => { setImageFile(null); setImagePreview(null); }}>Eliminar</Button></div>{isProcessingOCR ? <div className="flex min-w-0 items-center justify-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary"><Loader2 className="h-4 w-4 shrink-0 animate-spin" />Analizando factura con IA…</div> : <p className="text-xs text-muted-foreground">Los datos reconocidos se muestran arriba. Revísalos antes de guardar.</p>}</div>}
           </div>
@@ -250,6 +258,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
           <div className="grid min-w-0 grid-cols-1 gap-2"><Label>Forma de pago</Label><Select value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as PaymentMethod)}><SelectTrigger className="w-full min-w-0 max-w-full"><SelectValue placeholder="Seleccionar forma de pago" /></SelectTrigger><SelectContent>{PAYMENT_METHODS.map((method) => <SelectItem key={method.value} value={method.value}>{method.label}</SelectItem>)}</SelectContent></Select></div>
           <div className="grid min-w-0 grid-cols-1 gap-2"><Label>Notas</Label><Textarea className="w-full min-w-0 max-w-full" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Notas adicionales" /></div>
           <div className="flex min-w-0 items-center space-x-2"><Checkbox id="quick-invoice-vat" checked={hasVAT} onCheckedChange={(value) => setHasVAT(value as boolean)} /><Label htmlFor="quick-invoice-vat" className="min-w-0 cursor-pointer text-sm font-normal">Factura con IVA / A contabilizar</Label></div>
+          <MissingInvoiceDocumentOption id="quick-missing-invoice" checked={missingInvoiceDocument} hasAttachment={!!imageFile || isProcessingOCR} onCheckedChange={setMissingInvoiceDocument} />
         </div>
         <DialogFooter className="min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap"><Button className="w-full sm:w-auto" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button><Button className="w-full sm:w-auto" onClick={handleCreate} disabled={createInvoice.isPending || uploadFile.isPending}>{createInvoice.isPending || uploadFile.isPending ? "Guardando..." : "Registrar factura"}</Button></DialogFooter>
       </DialogContent>

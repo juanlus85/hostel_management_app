@@ -53,6 +53,7 @@ import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
 import { findAccessCodeForRoom } from "../shared/accessCodes";
 import { invoiceAttachmentFileName } from "../shared/invoiceUpload";
+import { saveMissingInvoiceAttachment } from "./missingInvoiceAttachment";
 import { resolveGuestRoomAssignment } from "../shared/guestRoomAssignment";
 import { reservationReleasesAssignedRoom } from "../shared/reservationStatus";
 import { compareCashByDate } from "../shared/externalCashComparison";
@@ -978,14 +979,45 @@ export const appRouter = router({
           imageKey: z.string().optional(),
           hasVAT: z.boolean().default(true),
           notes: z.string().optional(),
+          missingInvoiceDocument: z.boolean().default(false),
+        }).superRefine((input, context) => {
+          if (!input.missingInvoiceDocument) return;
+          if (!input.invoiceDate || !isValidStoreBusinessDate(input.invoiceDate)) {
+            context.addIssue({ code: "custom", path: ["invoiceDate"], message: "Indica una fecha válida para el gasto sin factura." });
+          }
+          const amount = input.totalAmount?.trim() || "";
+          const numericAmount = Number(amount.replace(",", "."));
+          if (!/^\d+(?:[.,]\d{1,2})?$/.test(amount) || numericAmount <= 0 || numericAmount >= 100_000_000) {
+            context.addIssue({ code: "custom", path: ["totalAmount"], message: "Indica un importe positivo válido para el gasto sin factura." });
+          }
+          if (input.imageUrl || input.imageKey) {
+            context.addIssue({ code: "custom", path: ["missingInvoiceDocument"], message: "No se puede generar el PDF de gasto sin factura y adjuntar otro archivo a la vez." });
+          }
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const id = await db.createInvoice({
-          ...input,
-          userId: ctx.user.id,
-          updatedBy: ctx.user.id,
-        });
+        const { missingInvoiceDocument, ...invoiceData } = input;
+        let generatedAttachment: ReturnType<typeof saveMissingInvoiceAttachment> | undefined;
+        let id: number | undefined;
+        try {
+          if (missingInvoiceDocument) {
+            invoiceData.totalAmount = Number(invoiceData.totalAmount!.trim().replace(",", ".")).toFixed(2);
+            generatedAttachment = saveMissingInvoiceAttachment({ ...invoiceData, invoiceDate: invoiceData.invoiceDate!, totalAmount: invoiceData.totalAmount });
+            invoiceData.imageUrl = generatedAttachment.url;
+            invoiceData.imageKey = generatedAttachment.key;
+          }
+          id = await db.createInvoice({
+            ...invoiceData,
+            userId: ctx.user.id,
+            updatedBy: ctx.user.id,
+          });
+          if (missingInvoiceDocument && (!id || !Number.isSafeInteger(id))) {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo guardar el gasto sin factura. Inténtalo de nuevo." });
+          }
+        } catch (error) {
+          if (generatedAttachment) deleteLocalInvoiceAttachment(generatedAttachment.url);
+          throw error;
+        }
 
         // Send email notification with invoice
         try {
@@ -993,24 +1025,24 @@ export const appRouter = router({
             "[Invoices] Sending email notification for invoice:",
             input.invoiceNumber,
             "with file:",
-            input.imageUrl
+            invoiceData.imageUrl
           );
           const { sendInvoiceNotificationEmail } = await import("./email");
           const emailResult = await sendInvoiceNotificationEmail(
             input.invoiceNumber || "Sin número",
             input.supplier || "Sin proveedor",
-            parseFloat(input.totalAmount || "0"),
+            parseFloat(invoiceData.totalAmount || "0"),
             input.invoiceDate || new Date().toISOString().split("T")[0],
             input.paymentMethod || "otros",
             input.notes || null,
-            input.imageUrl || null
+            invoiceData.imageUrl || null
           );
           console.log("[Invoices] Email notification result:", emailResult);
         } catch (error) {
           console.error("[Invoices] Failed to send email notification:", error);
         }
 
-        return { success: true, id };
+        return { success: true, id, documentUrl: generatedAttachment?.url };
       }),
     update: protectedProcedure
       .input(

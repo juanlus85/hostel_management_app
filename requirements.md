@@ -70,6 +70,10 @@ La ventana «Registrar factura» debe ajustarse al ancho y alto disponibles en m
 
 Al registrar una factura recibida con la casilla «Factura con IVA / A contabilizar» desmarcada, el nombre de su archivo almacenado empieza por «SIN FACTURA - », conservando el resto del nombre, la extensión y la numeración para evitar colisiones. Se aplica desde Facturas y desde el dashboard, y al subir o reemplazar el adjunto de una factura marcada sin IVA. No renombra archivos históricos automáticamente ni modifica el contenido del PDF, los importes, los correos o la limpieza del adjunto sustituido. Las facturas con IVA y las emitidas conservan su nombre habitual.
 
+Los formularios de nueva factura recibida de Facturas y del dashboard incluyen abajo «Gasto Sin Factura Disponible», desmarcada por defecto e independiente del IVA. Al marcarla, en lugar de subir una factura se genera en el servidor un PDF interno con el título grande «Factura No Disponible - Gasto y Pago Efectuado», proveedor, fecha e importe, seguido de número/referencia, forma de pago, notas y datos económicos introducidos si existen. Requiere proveedor, fecha válida e importe positivo. No crea pagos ni altera la contabilización elegida; indica que el documento no sustituye la factura del proveedor.
+
+El PDF se adjunta al propio gasto en `uploads/invoices`, con nombre identificable «SIN FACTURA - …», y queda disponible para abrir, descargar y entregar a la gestoría como los demás adjuntos. Reutiliza el correo de notificación existente con el PDF adjunto, sin cambiar destinatarios ni configuración. No se permite combinar esta opción con otro adjunto ni sustituirlo silenciosamente. Si falla la generación o el registro, no se confirma éxito ni se deja el PDF huérfano. Sustitución y eliminación posteriores conservan la limpieza física existente. No requiere SQL nuevo ni afecta a facturas emitidas.
+
 ## Identificación de versión
 
 La interfaz mantiene la versión y fecha/hora de preparación de cada entrega.

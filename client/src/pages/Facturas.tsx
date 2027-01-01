@@ -17,6 +17,7 @@ import { ISSUER_BUSINESSES, issuedInvoiceFileName, type IssuerBusiness } from "@
 import { amountMatchesSearch } from "@shared/amountSearch";
 import { filterIssuedInvoices } from "@shared/issuedInvoiceFilters";
 import { useLocation } from "wouter";
+import { MissingInvoiceDocumentOption } from "@/components/MissingInvoiceDocumentOption";
 
 // Helper para formatear fecha como YYYY-MM-DD sin conversión de timezone
 function formatDateLocal(date: Date): string {
@@ -54,6 +55,7 @@ export default function Facturas() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | "">("");
   const [notes, setNotes] = useState("");
   const [hasVAT, setHasVAT] = useState(true);
+  const [missingInvoiceDocument, setMissingInvoiceDocument] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -193,7 +195,7 @@ export default function Facturas() {
 
   const createInvoice = trpc.invoices.create.useMutation({
     onSuccess: () => {
-      toast.success("Factura registrada correctamente");
+      toast.success(missingInvoiceDocument ? "Gasto registrado y PDF guardado correctamente" : "Factura registrada correctamente");
       utils.invoices.list.invalidate();
       setIsDialogOpen(false);
       resetForm();
@@ -249,6 +251,7 @@ export default function Facturas() {
     setPaymentMethod("");
     setNotes("");
     setHasVAT(true);
+    setMissingInvoiceDocument(false);
     setImageFile(null);
     setImagePreview(null);
   };
@@ -279,6 +282,10 @@ export default function Facturas() {
   };
 
   const handleAttachedInvoice = async (file: File) => {
+    if (missingInvoiceDocument) {
+      toast.error("Desmarca Gasto Sin Factura Disponible para adjuntar una factura");
+      return;
+    }
     const contentType = getSupportedInvoiceContentType(file);
     if (!contentType) {
       toast.error("Adjunta un PDF, JPG, PNG o WEBP de una factura");
@@ -359,7 +366,7 @@ export default function Facturas() {
     let fileUrl: string | undefined;
     let fileKey: string | undefined;
     
-    if (imageFile) {
+    if (imageFile && !missingInvoiceDocument) {
       try {
         toast.info("Subiendo archivo...");
         
@@ -416,6 +423,7 @@ export default function Facturas() {
       paymentMethod: paymentMethod || undefined,
       hasVAT,
       notes: notes.trim() || undefined,
+      missingInvoiceDocument,
       imageUrl: fileUrl,
       imageKey: fileKey,
     });
@@ -587,6 +595,7 @@ export default function Facturas() {
                   <Button 
                     type="button" 
                     variant="outline" 
+                    disabled={missingInvoiceDocument}
                     onClick={() => fileInputRef.current?.click()}
                     className="min-w-0 flex-1"
                   >
@@ -596,6 +605,7 @@ export default function Facturas() {
                   <Button 
                     type="button" 
                     variant="outline" 
+                    disabled={missingInvoiceDocument}
                     onClick={() => {
                       if (fileInputRef.current) {
                         fileInputRef.current.removeAttribute('capture');
@@ -725,6 +735,7 @@ export default function Facturas() {
                   Factura con IVA / A contabilizar
                 </Label>
               </div>
+              <MissingInvoiceDocumentOption id="missing-invoice" checked={missingInvoiceDocument} hasAttachment={!!imageFile || isProcessingOCR} onCheckedChange={setMissingInvoiceDocument} />
             </div>
             <DialogFooter className="min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
               {!currentBusinessId && (
