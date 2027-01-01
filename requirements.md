@@ -16,6 +16,8 @@ El dashboard del administrador muestra el acumulado del mes actual hasta hoy (Eu
 
 Para cada negocio muestra gráfico, importes y porcentajes frente al mismo mes de los cinco años anteriores, con el año en curso primero y los anteriores de más reciente a más antiguo. «Mes completo» distingue los históricos completos del actual parcial; «Hasta el mismo día» usa solo el desglose diario disponible o un mes ya completo, sin prorratear. Los ausentes son «Sin datos», no cero; no se calcula porcentaje con base cero ni se suman entre sí histórico mensual y cierres diarios. Solo administradores, responsive y sin consultas nuevas a Cloudbeds o Loyverse para esos cálculos.
 
+El dashboard muestra «Turnos de hoy» después de Acciones rápidas, con empleado, horario y estado de los turnos guardados para el día civil actual de Sevilla (Europe/Madrid). Es independiente del filtro financiero y del selector de negocio, porque los turnos existentes no tienen negocio asignado. Reutiliza los permisos de Turnos, permite abrir su planificación y distingue carga, error y ausencia de turnos. En móvil las filas se apilan sin desplazamiento horizontal. No modifica ni crea turnos y no requiere SQL nuevo.
+
 ## Pedidos e Inventario
 
 El único menú «Pedidos e Inventario» incluye Inventario, Faltantes, Pedidos Generales, Bocatas, Artículos Costco y Pedidos Costco. Faltantes conserva datos, acciones y ruta anterior. El catálogo permite buscar por nombre, categoría, REF o handle, filtrar categoría y stock, ordenar y limpiar filtros; conserva exportación CSV y todas las acciones existentes. Se adapta a móvil.

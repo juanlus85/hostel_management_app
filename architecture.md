@@ -20,6 +20,8 @@ La página consulta primero el archivo local y sincroniza los últimos 30 días 
 
 `Home` incorpora `MonthlyCashDashboard` solo para administradores después de Acciones rápidas. Consulta `dashboard.monthlyCashComparison` con `adminProcedure`, mostrando Hostel y Tienda siempre. Alternar mes completo/mismo día reutiliza la respuesta. Cada tarjeta ordena por año descendente. `server/db.ts` lee cajas e histórico mensual en dos consultas acotadas; el helper de `shared/monthlyCashComparison.ts` calcula en céntimos y conserva null, sin prorrateos, migraciones ni llamadas a proveedores.
 
+`TodayShifts` se muestra entre Acciones rápidas y el comparativo mensual. Reutiliza `shifts.list` con inicio y fin iguales al día de `madridDateParts`, y `users.list` para los nombres, ambos ya protegidos. Actualiza al abrir o volver a la ventana; la fecha se revisa al recuperar el foco. Su tarjeta es de solo lectura, muestra los estados almacenados y ofrece acceso a `/turnos?view=week`. No usa la jornada de caja 07:00–07:00 ni introduce consultas externas, escrituras o migraciones.
+
 ## Ventas de referencia en Bocatas
 
 `PedidosBocatas` consulta `chefOrders.previousWeekSales` cuando existen vínculos. `BocatasWeeklySalesNote` presenta las unidades y fechas en 11 px. `server/bocatasWeeklySales.ts` consulta la semana civil anterior lunes-domingo, mediante jornadas 07:00–07:00. Su caché corta deduplica solicitudes y no conserva fallos. `shared/bocatasWeeklySales.ts` concentra fechas y agregación; no hay escrituras ni cambios de stock/pedido.

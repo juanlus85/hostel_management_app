@@ -37,6 +37,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { StoreDailyStatistics } from "@/components/StoreDailyStatistics";
 import { currentLoyverseOperationalDate } from "@shared/provisionalExternalCash";
 import MonthlyCashDashboard from "@/components/MonthlyCashDashboard";
+import TodayShifts from "@/components/TodayShifts";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
@@ -462,6 +463,8 @@ export default function Home() {
           </div>
         </CardContent>
       </Card>
+
+      <TodayShifts enabled={!!user} />
 
       {isAdmin && <MonthlyCashDashboard />}
 
