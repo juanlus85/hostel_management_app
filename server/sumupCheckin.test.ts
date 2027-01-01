@@ -51,6 +51,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("SUMUP_API_KEY", FAKE_KEY);
   vi.stubEnv("SUMUP_MERCHANT_CODE", merchantCode);
+  vi.stubEnv("SUMUP_ENVIRONMENT", "");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -81,13 +82,46 @@ describe("SumUp configuration and merchant identity", () => {
     expect(init?.body).toBeUndefined();
   });
   it.each([
-    { merchant_code: "WRONG", sandbox: true },
     { merchant_code: merchantCode },
     { merchant_code: merchantCode, sandbox: "true" },
     { merchant_code: merchantCode, sandbox: 1 },
-  ])("rejects merchant mismatch or inferred sandbox: %j", async payload => {
+  ])("rejects unverified or invalid sandbox: %j", async payload => {
     fetchMock.mockResolvedValue(json(payload));
-    await expect(getSumupMerchant()).rejects.toThrow("No se pudo verificar");
+    await expect(getSumupMerchant()).rejects.toThrow(/entorno|sandbox/);
+  });
+  it("reports merchant mismatch without confusing it with sandbox", async () => {
+    fetchMock.mockResolvedValue(json({ merchant_code: "WRONG", sandbox: false }));
+    await expect(getSumupMerchant()).rejects.toThrow("no coincide con SUMUP_MERCHANT_CODE");
+  });
+  it("accepts an omitted sandbox field only for explicitly configured production", async () => {
+    vi.stubEnv("SUMUP_ENVIRONMENT", "production");
+    fetchMock.mockResolvedValue(json({ merchant_code: merchantCode }));
+    await expect(getSumupMerchant()).resolves.toEqual({ merchantCode, sandbox: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1]?.method).toBeUndefined();
+  });
+  it("does not label an unknown environment as sandbox", async () => {
+    vi.stubEnv("SUMUP_ENVIRONMENT", "sandbox");
+    fetchMock.mockResolvedValue(json({ merchant_code: merchantCode }));
+    await expect(getSumupMerchant()).rejects.toThrow("no indica el entorno");
+  });
+  it.each([
+    ["production", true, "esta cuenta es de pruebas"],
+    ["sandbox", false, "esta cuenta es real"],
+  ] as const)("rejects conflicting explicit %s environment", async (environment, sandbox, message) => {
+    vi.stubEnv("SUMUP_ENVIRONMENT", environment);
+    fetchMock.mockResolvedValue(json({ merchant_code: merchantCode, sandbox }));
+    await expect(getSumupMerchant()).rejects.toThrow(message);
+  });
+  it("never overrides an invalid sandbox value with explicit production", async () => {
+    vi.stubEnv("SUMUP_ENVIRONMENT", "production");
+    fetchMock.mockResolvedValue(json({ merchant_code: merchantCode, sandbox: "false" }));
+    await expect(getSumupMerchant()).rejects.toThrow("sandbox no válida");
+  });
+  it("rejects an unsupported declared environment", async () => {
+    vi.stubEnv("SUMUP_ENVIRONMENT", "live");
+    fetchMock.mockResolvedValue(json({ merchant_code: merchantCode, sandbox: false }));
+    await expect(getSumupMerchant()).rejects.toThrow("production o sandbox");
   });
   it("never returns provider payloads, the API key, or network exception details", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: `${FAKE_KEY} sensitive payload` }, 401));

@@ -185,8 +185,27 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
 export async function getSumupMerchant(): Promise<{ merchantCode: string; sandbox: boolean }> {
   const { merchantCode } = configuration();
   const payload = record(await request(`/v1/merchants/${encodeURIComponent(merchantCode)}`));
-  if (payload.merchant_code !== merchantCode || typeof payload.sandbox !== "boolean") {
-    throw new Error("No se pudo verificar el comercio ni su condición sandbox en SumUp.");
+  if (payload.merchant_code !== merchantCode) {
+    throw new Error("El comercio devuelto por SumUp no coincide con SUMUP_MERCHANT_CODE. Usa el código y la clave API de la misma cuenta.");
+  }
+  const environment = process.env.SUMUP_ENVIRONMENT?.trim().toLowerCase();
+  if (environment && !["production", "sandbox"].includes(environment)) {
+    throw new Error("SUMUP_ENVIRONMENT debe ser production o sandbox.");
+  }
+  // sandbox es opcional en el contrato oficial. Su ausencia no demuestra que sea false.
+  // Solo una elección explícita de producción permite continuar sin ese dato.
+  if (payload.sandbox === undefined) {
+    if (environment === "production") return { merchantCode, sandbox: false };
+    throw new Error("SumUp no indica el entorno del comercio. Para una cuenta real, configura SUMUP_ENVIRONMENT=production; usa su código y clave API reales.");
+  }
+  if (typeof payload.sandbox !== "boolean") {
+    throw new Error("SumUp devolvió una condición sandbox no válida; no se puede verificar el entorno.");
+  }
+  if (environment === "production" && payload.sandbox) {
+    throw new Error("SumUp confirma que esta cuenta es de pruebas. Para pagos reales cambia SUMUP_API_KEY y SUMUP_MERCHANT_CODE por los de la cuenta real.");
+  }
+  if (environment === "sandbox" && !payload.sandbox) {
+    throw new Error("SumUp confirma que esta cuenta es real, pero SUMUP_ENVIRONMENT está configurado como sandbox.");
   }
   return { merchantCode, sandbox: payload.sandbox };
 }
