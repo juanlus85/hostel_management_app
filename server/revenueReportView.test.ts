@@ -136,11 +136,9 @@ describe("RevenueReportView: presentación pura del informe de Cloudbeds", () =>
     expect(html).not.toContain("0,00");
     expect(html).not.toContain("<canvas");
     expect(html).toContain("No hay valores disponibles para esta métrica");
-    expect(html).toContain(
-      "Los datos ausentes y agregados incompletos no se sustituyen por cero"
-    );
-    expect(html).toContain("Fechas sin cobertura (3)");
-    expect(html).toContain("14/01/2027 · 15/01/2027 · 16/01/2027");
+    expect(html).toContain("Un divisor cero o datos ausentes");
+    expect(html).not.toContain('aria-label="Cobertura y avisos del informe"');
+    expect(html).not.toContain("bg-amber-50");
   });
 
   it("identifica pasado, presente provisional y reservas futuras en tabla y gráfico", () => {
@@ -149,7 +147,7 @@ describe("RevenueReportView: presentación pura del informe de Cloudbeds", () =>
     expect(html).toContain("Hoy · provisional");
     expect(html).toContain("Reservas existentes · previsión");
     expect(html).toContain("Mixto · provisional");
-    expect(html).toContain("no ingresos garantizados ni cobros");
+    expect(html).toContain("no ingresos garantizados");
     expect(html).toContain("Línea discontinua");
     expect(html).toContain("<canvas");
     expect(html).toContain(
@@ -176,7 +174,7 @@ describe("RevenueReportView: presentación pura del informe de Cloudbeds", () =>
     expect(html).not.toContain("135,00");
   });
 
-  it("mantiene el resumen cuando falla un desglose y no oculta sus avisos", () => {
+  it("mantiene el resumen y el desglose disponible, sin avisos ni sección vacía cuando falla el otro", () => {
     const report = fixture();
     report.byRoom = [];
     report.warnings = [
@@ -185,10 +183,37 @@ describe("RevenueReportView: presentación pura del informe de Cloudbeds", () =>
     ];
     const html = render(report);
     expect(html).toContain("270,00");
-    expect(html).toContain("Habitaciones: permisos insuficientes");
-    expect(html).toContain("Tipos: cobertura parcial");
-    expect(html).toContain("Desglose por habitación sin registros disponibles");
-    expect(html).toContain("no equivale a ingresos cero");
+    expect(html).not.toContain("Habitaciones: permisos insuficientes");
+    expect(html).not.toContain("Tipos: cobertura parcial");
+    expect(html).not.toContain('aria-label="Por habitación"');
+    expect(html).toContain('aria-label="Por tipo de habitación"');
+    expect(html).not.toContain('aria-label="Cobertura y avisos del informe"');
+    expect(html).not.toContain("bg-amber-50");
+  });
+
+  it("oculta ambos apartados cuando Cloudbeds no facilita desgloses", () => {
+    const report = fixture();
+    report.byRoom = [];
+    report.byRoomType = [];
+    report.warnings = ["El dataset oficial Occupancy no está disponible de forma inequívoca."];
+    const html = render(report);
+    expect(html).toContain("270,00");
+    expect(html).toContain("67,50");
+    expect(html).toContain("Evolución del periodo");
+    expect(html).not.toContain('aria-label="Por habitación"');
+    expect(html).not.toContain('aria-label="Por tipo de habitación"');
+    expect(html).not.toContain("Desglose por");
+    expect(html).not.toContain("dataset oficial Occupancy");
+    expect(buildRevenueReportCsv(report)).toContain(report.warnings[0]);
+  });
+
+  it("mantiene el desglose por habitación aunque el desglose por tipo esté vacío", () => {
+    const report = fixture();
+    report.byRoomType = [];
+    const html = render(report);
+    expect(html).toContain('aria-label="Por habitación"');
+    expect(html).not.toContain('aria-label="Por tipo de habitación"');
+    expect(html).toContain("Habitación &quot;Azul&quot;; balcón");
   });
 
   it("muestra métricas ausentes dentro del desglose sin reemplazarlas por cero", () => {

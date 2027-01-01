@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { AlertTriangle, Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -368,9 +368,6 @@ export function RevenueReportView({
   );
   const [exportError, setExportError] = useState<string | null>(null);
   const phase = revenuePhase(report.fromDate, report.toDate, report.asOfDate);
-  const incomplete =
-    report.coverage.coveredDays < report.coverage.expectedDays ||
-    report.coverage.missingDays.length > 0;
   const metricName =
     metric === "roomRevenue"
       ? "Ingresos de alojamiento (€)"
@@ -519,55 +516,6 @@ export function RevenueReportView({
       </dl>
 
       <section
-        className={`min-w-0 space-y-2 rounded-xl border p-4 text-sm ${incomplete || report.warnings.length ? "border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-950/20 dark:text-amber-200" : "bg-muted/30"}`}
-        aria-label="Cobertura y avisos del informe"
-      >
-        <h2 className="flex items-center gap-2 font-semibold">
-          {(incomplete || report.warnings.length > 0) && (
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-          )}
-          Cobertura: {report.coverage.coveredDays} /{" "}
-          {report.coverage.expectedDays} días
-        </h2>
-        {incomplete && (
-          <p>
-            Informe incompleto. Los datos ausentes y agregados incompletos no se
-            sustituyen por cero.
-          </p>
-        )}
-        {report.coverage.futureDays > 0 && (
-          <p>
-            {report.coverage.futureDays} días futuros · Reservas existentes ·
-            previsión (on-the-books), no ingresos garantizados ni cobros.
-          </p>
-        )}
-        {report.fromDate <= report.asOfDate &&
-          report.toDate >= report.asOfDate && (
-            <p>El día actual y el periodo en curso son provisionales.</p>
-          )}
-        {report.warnings.length > 0 && (
-          <ul
-            className="list-disc space-y-1 pl-5 [overflow-wrap:anywhere]"
-            aria-label="Avisos de Cloudbeds y desgloses"
-          >
-            {report.warnings.map((warning, index) => (
-              <li key={index}>{warning}</li>
-            ))}
-          </ul>
-        )}
-        {report.coverage.missingDays.length > 0 && (
-          <details>
-            <summary className="min-h-10 cursor-pointer py-2 font-medium">
-              Fechas sin cobertura ({report.coverage.missingDays.length})
-            </summary>
-            <p className="max-h-40 overflow-auto text-xs leading-relaxed">
-              {report.coverage.missingDays.map(dateLabel).join(" · ")}
-            </p>
-          </details>
-        )}
-      </section>
-
-      <section
         className="min-w-0 max-w-full overflow-hidden rounded-xl border bg-card"
         aria-label="Evolución temporal"
       >
@@ -655,8 +603,8 @@ export function RevenueReportView({
           </div>
         ) : (
           <p className="p-4 text-sm text-muted-foreground">
-            No hay valores disponibles para esta métrica. Consulta la cobertura
-            y la tabla; no se dibujan ceros ficticios.
+            No hay valores disponibles para esta métrica. Consulta la tabla;
+            no se dibujan ceros ficticios.
           </p>
         )}
         <div
@@ -721,8 +669,8 @@ export function RevenueReportView({
         </div>
       </section>
 
-      <Breakdown rows={report.byRoomType} />
-      <Breakdown rows={report.byRoom} rooms />
+      {report.byRoomType.length > 0 && <Breakdown rows={report.byRoomType} />}
+      {report.byRoom.length > 0 && <Breakdown rows={report.byRoom} rooms />}
 
       <footer
         className="space-y-2 rounded-xl bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground"
