@@ -42,6 +42,7 @@ import {
   currentLoyverseOperationalDate,
   madridDateParts,
 } from "../shared/provisionalExternalCash";
+import { hostelForecastReferenceDate } from "../shared/hostelForecastMonth";
 import { isValidStoreBusinessDate } from "../shared/storeDailyStats";
 import { fetchStoreDailyStats } from "./storeDailyStats";
 import { fetchBocatasPreviousWeekSales } from "./bocatasWeeklySales";
@@ -2170,17 +2171,35 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
     monthlyCashComparison: adminProcedure.query(async () => {
       return db.getDashboardMonthlyCashComparison();
     }),
-    hostelMonthlyForecast: adminProcedure.query(async () => {
-      const apiKey = process.env.CLOUDBEDS_API_KEY;
-      const propertyId = process.env.CLOUDBEDS_PROPERTY_ID;
-      if (!apiKey || !propertyId) {
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message: "Configura CLOUDBEDS_API_KEY y CLOUDBEDS_PROPERTY_ID para consultar la estimación mensual.",
-        });
-      }
-      return fetchCloudbedsMonthlyForecast(apiKey, propertyId);
-    }),
+    hostelMonthlyForecast: adminProcedure
+      .input(
+        z
+          .object({
+            year: z.number().int(),
+            month: z.number().int().min(1).max(12),
+          })
+          .optional()
+      )
+      .query(async ({ input }) => {
+        const apiKey = process.env.CLOUDBEDS_API_KEY;
+        const propertyId = process.env.CLOUDBEDS_PROPERTY_ID;
+        if (!apiKey || !propertyId) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Configura CLOUDBEDS_API_KEY y CLOUDBEDS_PROPERTY_ID para consultar la estimación mensual.",
+          });
+        }
+        if (!input) return fetchCloudbedsMonthlyForecast(apiKey, propertyId);
+        try {
+          const referenceDate = hostelForecastReferenceDate(input.year, input.month);
+          return fetchCloudbedsMonthlyForecast(apiKey, propertyId, referenceDate);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "El mes de previsión no es válido.",
+          });
+        }
+      }),
     stats: protectedProcedure
       .input(
         z.object({

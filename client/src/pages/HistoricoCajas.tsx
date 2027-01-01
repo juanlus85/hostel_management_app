@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { cumulativeMonthlySeries, toggleSelectedYear } from "@shared/historicalAccumulated";
+import { isFutureHostelForecastMonth } from "@shared/hostelForecastMonth";
+import HistoricalMonthForecast from "@/components/HistoricalMonthForecast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -581,7 +583,7 @@ export default function HistoricoCajas() {
           <Card>
             <CardHeader>
               <CardTitle>Hostel Mensual</CardTitle>
-              <CardDescription>Histórico mensual del hostel</CardDescription>
+              <CardDescription>Histórico mensual del hostel · pasa el ratón o toca un mes futuro para ver sus reservas.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -608,7 +610,11 @@ export default function HistoricoCajas() {
                           <TableCell className="font-medium">{year}</TableCell>
                           {Array.from({ length: 12 }, (_, i) => i + 1).map(month => (
                             <TableCell key={month} className="text-right">
-                              {hostelMonthlyTable[year]?.[month] ? `€${parseFloat(hostelMonthlyTable[year][month]).toFixed(0)}` : '-'}
+                              {isFutureHostelForecastMonth(year, month) ? (
+                                <HistoricalMonthForecast year={year} month={month}>
+                                  {hostelMonthlyTable[year]?.[month] ? `€${parseFloat(hostelMonthlyTable[year][month]).toFixed(0)}` : '-'}
+                                </HistoricalMonthForecast>
+                              ) : hostelMonthlyTable[year]?.[month] ? `€${parseFloat(hostelMonthlyTable[year][month]).toFixed(0)}` : '-'}
                             </TableCell>
                           ))}
                           <TableCell className="text-right font-bold">€{yearTotal.toFixed(2)}</TableCell>
