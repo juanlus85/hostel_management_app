@@ -320,6 +320,7 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
       loading?: boolean;
       error?: string;
       refreshing?: boolean;
+      monthStart?: string;
     } = {}
   ) =>
     renderToStaticMarkup(
@@ -334,22 +335,29 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
       })
     );
 
-  it("identifica mes completo, previsión y tres indicadores sin depender del dashboard financiero", () => {
+  it("identifica los datos provisionales del mes sin cuadro amarillo ni explicación larga", () => {
     const html = renderSummary({ report: fixture() });
-    expect(html).toContain("enero de 2027");
-    expect(html).toContain("mes completo");
+    expect(html).toContain("Datos provisionales Enero de 2027");
+    expect(html).not.toContain("mes completo");
     expect(html).toContain("ADR");
     expect(html).toContain("RevPAR");
     expect(html).toContain("Ocupación");
     expect(html).toContain("67,50");
     expect(html).toContain("22,50");
     expect(html).toContain("270,00");
-    expect(html).toContain("on-the-books");
-    expect(html).toContain("no ingresos garantizados ni cobros");
+    expect(html).not.toContain("on-the-books");
+    expect(html).not.toContain("no ingresos garantizados ni cobros");
+    expect(html).not.toContain("Cobertura:");
+    expect(html).not.toContain("Avisos del informe");
+    expect(html).not.toContain("bg-amber-50");
     expect(html).toContain('href="/historico-cajas/revenue-management"');
     expect(html).toContain(
       'aria-label="Actualizar Revenue Management mensual"'
     );
+  });
+
+  it("actualiza el mes y año del encabezado automáticamente", () => {
+    expect(renderSummary({ monthStart: "2028-02-01" })).toContain("Datos provisionales Febrero de 2028");
   });
 
   it("no inventa KPIs durante carga o error y permite reintentar", () => {
@@ -373,6 +381,6 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
     expect(html).toContain("No disponible");
     expect(html).toContain("No se pudo actualizar el resumen mensual");
     expect(html).toContain("Se conservan los últimos datos recibidos");
-    expect(html).toContain("Aviso de habitación");
+    expect(html).not.toContain("Aviso de habitación");
   });
 });

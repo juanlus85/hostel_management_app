@@ -64,6 +64,8 @@ El parser diario normaliza MM-DD con el año del informe y fechas ISO con o sin 
 
 `revenueManagementRouter` expone `getReport({fromDate,toDate,groupBy})` y `summary` para el mes civil actual de Madrid, ambos solo administradores. No hay escrituras de DB ni cambios del servicio mensual confirmado. `RevenueManagement` tiene ruta `/historico-cajas/revenue-management`; `RevenueReportView` presenta resumen, evolución y tablas responsive, periodos navegables y CSV. Un submenú enlaza Histórico y RM sin alterar los cálculos del histórico. `MonthlyRevenueSummary` comparte la fila del dashboard con `TodayShifts`, a la derecha en escritorio y debajo en móvil; consulta solo el resumen mensual, sin pedir desgloses.
 
+La tarjeta mensual muestra «Datos provisionales [Mes] de [Año]» con el mes en español y la inicial mayúscula. No renderiza el cuadro de cobertura/avisos ni el párrafo explicativo; mantiene datos, estados de error, actualización y enlace. `RevenueReportView` conserva los avisos, cobertura y fórmulas del informe completo.
+
 Base oficial: ingresos de alojamiento sin impuestos/tasas por fecha de estancia. ADR y RevPAR se recalculan de sumas y noches; ocupación usa capacidad física oficial con bloqueos incluidos. Futuros son on-the-books. Fuentes: `https://api.cloudbeds.com/datainsights/openapi.json`, `https://myfrontdesk.cloudbeds.com/hc/en-us/articles/36232286180763-Occupancy-and-Financial-Reporting-Calculations-in-Cloudbeds`, `https://myfrontdesk.cloudbeds.com/hc/en-us/articles/6621695765531-Cloudbeds-Data-Fields-CDFs-definitions-and-calculations`. Los informes existentes mantienen sus fuentes y semántica. Sin migración SQL, nuevas credenciales, publicación automática ni despliegue al VPS.
 
 ## Ventana de registro de facturas

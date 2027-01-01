@@ -17,12 +17,14 @@ import {
 import { formatRevenueMetric } from "@/components/RevenueReportView";
 
 const dateLabel = (date: string) => date.split("-").reverse().join("/");
-const monthLabel = (date: string) =>
-  new Intl.DateTimeFormat("es-ES", {
+const monthLabel = (date: string) => {
+  const label = new Intl.DateTimeFormat("es-ES", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
+  return label.charAt(0).toUpperCase() + label.slice(1);
+};
 
 export type MonthlyRevenueSummaryCardProps = {
   report?: RevenueReport;
@@ -41,10 +43,6 @@ export function MonthlyRevenueSummaryCard({
   refreshing = false,
   onRefresh,
 }: MonthlyRevenueSummaryCardProps) {
-  const incomplete =
-    !!report &&
-    (report.coverage.coveredDays < report.coverage.expectedDays ||
-      report.coverage.missingDays.length > 0);
   return (
     <Card
       className="h-full min-w-0 max-w-full"
@@ -58,7 +56,7 @@ export function MonthlyRevenueSummaryCard({
               Revenue Management
             </CardTitle>
             <CardDescription>
-              Hostel · {monthLabel(monthStart)} · mes completo
+              {`Datos provisionales ${monthLabel(monthStart)}`}
             </CardDescription>
           </div>
           <Button
@@ -142,27 +140,6 @@ export function MonthlyRevenueSummaryCard({
                     {formatRevenueMetric(report.totals.roomRevenue)}
                   </span>
                 </p>
-                {(incomplete || report.warnings.length > 0) && (
-                  <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
-                    <p>
-                      Cobertura: {report.coverage.coveredDays} /{" "}
-                      {report.coverage.expectedDays} días
-                      {incomplete ? " · incompleta, sin inventar ceros" : ""}.
-                    </p>
-                    {report.warnings.length > 0 && (
-                      <details>
-                        <summary className="min-h-9 cursor-pointer py-1.5">
-                          Avisos del informe ({report.warnings.length})
-                        </summary>
-                        <ul className="max-h-32 list-disc space-y-1 overflow-auto pl-4 [overflow-wrap:anywhere]">
-                          {report.warnings.map((warning, index) => (
-                            <li key={index}>{warning}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                )}
                 <p className="text-[11px] text-muted-foreground">
                   Informe a {dateLabel(report.asOfDate)}
                   {refreshing ? " · actualizando…" : ""}
@@ -177,12 +154,6 @@ export function MonthlyRevenueSummaryCard({
             )}
           </>
         )}
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Mes completo · hoy provisional y días futuros según reservas
-          existentes (on-the-books) · previsión, no ingresos garantizados ni
-          cobros. Alojamiento sin impuestos ni tasas, por fecha de estancia;
-          capacidad con bloqueos incluidos.
-        </p>
         <Button
           asChild
           variant="outline"
