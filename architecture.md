@@ -1,6 +1,6 @@
-# Arquitectura de navegación y estadísticas
+# Arquitectura de la aplicación
 
-Se mantienen React, TypeScript, componentes shadcn/Tailwind, tRPC, Drizzle y MySQL. Las mejoras reutilizan el estilo existente y los permisos de administrador; no afectan a reservas de Cloudbeds ni a las acciones operativas.
+Se mantienen React, TypeScript, componentes shadcn/Tailwind, tRPC, Drizzle y MySQL. Las mejoras reutilizan el estilo existente y sus permisos. La gestión de mensajes conserva los flujos previos; solo el registro de un pago SumUp confirmado introduce una escritura nueva y explícitamente autorizada en Cloudbeds, sin modificar el calendario ni sus asignaciones.
 
 ## Estadísticas Tienda
 
@@ -27,3 +27,19 @@ La página consulta primero el archivo local y sincroniza los últimos 30 días 
 ## Navegación y versión
 
 «Pedidos e Inventario» está unificado. «Importaciones externas» mantiene ruta y servicios por compatibilidad, sin entrada de menú. Hostel usa acento cian y Tienda violeta; los porcentajes no dependen solo del color. `shared/appRelease.ts` identifica cada entrega.
+
+## Compositor de mensajes y pago previo
+
+La interfaz reutiliza el estilo shadcn actual y sustituye los bloques de botones de `AvailabilityReservations` por un compositor responsive dentro de la misma pestaña. Selecciona idioma, finalidad, entrega y canal antes de generar; el borrador editable queda vinculado al flujo y no se crea otra invitación al cambiar de canal o enviar un texto editado. Los endpoints anteriores de `ImportacionesExternas` permanecen compatibles. Un contrato compartido distinguirá `early`, `access`, `manual` y `direct`; no se deducirá pre-check-in de `sendCodes === false`.
+
+Se ampliará la persistencia mediante tablas independientes de flujos y sesiones de pago, sin convertir toda la tabla existente de enlaces ni ejecutar la cadena histórica de migraciones. Un flujo vincula reserva externa, invitación opcional, idioma, propósito, entrega, importe en céntimos, borrador y estados de pago/sincronización. Las sesiones conservan identificador y referencia únicos de SumUp, importe, moneda, fecha, estado verificado y transacción. La creación del enlace y su flujo será atómica. Las invitaciones nuevas serán reconocibles por una marca en el token hexadecimal de 64 caracteres; si falta su flujo o su tabla, se bloquearán en lugar de interpretar que no requieren pago. Los enlaces legacy seguirán su comportamiento actual sin depender de la nueva migración.
+
+El servicio central resolverá la política pública antes de `getPublic` y `completePublic`: el servidor oculta códigos antes de completar y siempre en entrega manual/anticipada, no muestra habitación/planta en el anticipado y rechaza completar cualquier invitación con pago pendiente. La ficha y los PDF internos mantienen la habitación real. La página pública incorporará un paso de pago con importe, apertura de SumUp y comprobación explícita al regresar; después mostrará el formulario y la confirmación adecuada a la modalidad. Las redacciones ES/EN compartirán la misma política con las plantillas de correo y WhatsApp.
+
+SumUp se integrará por REST server-side con `SUMUP_API_KEY` y `SUMUP_MERCHANT_CODE`, Hosted Checkout y EUR. Se enviará el enlace de la aplicación, no una sesión alojada que caduca a los 30 minutos. Crear/reutilizar una sesión deberá serializarse y recuperar conflictos por la misma referencia; antes de reemplazar una sesión caducada se verificarán los intentos anteriores para evitar un segundo pago. El webhook responderá sin exponer datos y consultará la API autoritativa antes de cambiar estados. Se comprobarán id, comercio, referencia, importe, moneda y transacción válida; no se confiará en el retorno del navegador. Se verificará la propiedad sandbox del comercio: un pago de pruebas solo se sincroniza a Cloudbeds cuando el flujo conserva `allowTestCloudbeds: true`, una autorización explícita de recepción para una reserva ficticia. No se deduce este permiso de las credenciales ni de un nombre de huésped.
+
+Un pago confirmado se conservará antes de sincronizar Cloudbeds. El registro utilizará el método SumUp configurado y una referencia de transacción estable en la descripción. Se reclamará la tarea de sincronización de forma atómica y se consultarán movimientos para reconocer registros existentes. Los errores anteriores al envío podrán reintentarse; los resultados inciertos no repetirán un POST financiero sin conciliación. Se expondrán estado y motivo a recepción, con recuperación controlada; nunca se repetirá el cobro para resolver un error contable. La actualización del saldo local usará el saldo oficial posterior, no un descuento local arbitrario. Las pruebas automatizadas usarán servicios simulados y MySQL aislado; no se realizará ninguna escritura financiera externa sin identificar la reserva ficticia autorizada.
+
+Los enlaces nuevos no se construyen a partir de `Origin`: el VPS debe configurar `PUBLIC_APP_URL` con su URL HTTPS, mientras los hosts de los gateways Manus se validan y localhost conserva uso directo. El webhook verifica y persiste el pago junto al estado Cloudbeds pendiente antes de responder; la conciliación continúa después de la respuesta y su intención permanece en MySQL si el proceso se interrumpe. Un callback recibido antes de asociar el checkout obtiene 503 para que SumUp reintente, no un 204 que lo descarte. La comprobación del huésped y la recuperación desde recepción permiten retomar una conciliación pendiente sin repetir el cobro.
+
+El correo reclama un intento de envío duradero antes de llamar a SMTP. Un resultado incierto conserva la marca y bloquea reenvíos automáticos, sin confundirlo con un envío confirmado. Un fallo al guardar el historial legacy no deshace un correo aceptado por SMTP.

@@ -998,6 +998,57 @@ export const onlineCheckinLinks = mysqlTable("online_checkin_links", {
 export type OnlineCheckinLink = typeof onlineCheckinLinks.$inferSelect;
 export type InsertOnlineCheckinLink = typeof onlineCheckinLinks.$inferInsert;
 
+// El esquema legacy permanece intacto: estas tablas amplían solo las invitaciones nuevas.
+export const reservationMessageFlows = mysqlTable("reservation_message_flows", {
+  id: int("id").autoincrement().primaryKey(),
+  requestId: varchar("requestId", { length: 64 }).notNull().unique(),
+  token: varchar("token", { length: 64 }).notNull().unique(),
+  externalReservationId: int("externalReservationId").notNull(),
+  sourceReservationId: varchar("sourceReservationId", { length: 100 }).notNull(),
+  onlineLinkId: int("onlineLinkId").unique(),
+  purpose: mysqlEnum("purpose", ["early", "access", "manual", "direct"]).notNull(),
+  language: mysqlEnum("language", ["es", "en"]).notNull(),
+  guestEmail: varchar("guestEmail", { length: 320 }).notNull(),
+  guestPhone: varchar("guestPhone", { length: 80 }).notNull(),
+  subject: varchar("subject", { length: 255 }).notNull(),
+  message: text("message").notNull(),
+  requiresPayment: boolean("requiresPayment").default(false).notNull(),
+  amountCents: int("amountCents").default(0).notNull(),
+  paymentStatus: mysqlEnum("paymentStatus", ["none", "pending", "paid"]).default("none").notNull(),
+  paymentReservationKey: varchar("paymentReservationKey", { length: 200 }).unique(),
+  paymentSandbox: boolean("paymentSandbox").default(false).notNull(),
+  allowTestCloudbeds: boolean("allowTestCloudbeds").default(false).notNull(),
+  paidCheckoutId: varchar("paidCheckoutId", { length: 128 }).unique(),
+  paidTransactionCode: varchar("paidTransactionCode", { length: 128 }).unique(),
+  paidAt: timestamp("paidAt"),
+  cloudbedsStatus: mysqlEnum("cloudbedsStatus", ["not_required", "pending", "syncing", "synced", "review", "test_skipped"]).default("not_required").notNull(),
+  syncNote: text("syncNote"),
+  cloudbedsClaimAt: timestamp("cloudbedsClaimAt", { fsp: 3 }),
+  paymentLockAt: timestamp("paymentLockAt", { fsp: 3 }),
+  emailClaimAt: timestamp("emailClaimAt", { fsp: 3 }),
+  sentAt: timestamp("sentAt"),
+  createdBy: int("createdBy").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => [index("message_flows_reservation_idx").on(table.externalReservationId)]);
+
+export const checkinPaymentSessions = mysqlTable("checkin_payment_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  flowId: int("flowId").notNull(),
+  reference: varchar("reference", { length: 64 }).notNull().unique(),
+  checkoutId: varchar("checkoutId", { length: 128 }).unique(),
+  checkoutUrl: text("checkoutUrl"),
+  merchantCode: varchar("merchantCode", { length: 64 }).notNull(),
+  amountCents: int("amountCents").notNull(),
+  status: varchar("status", { length: 24 }).default("PENDING").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  verifiedAt: timestamp("verifiedAt"),
+}, table => [index("checkin_payments_flow_idx").on(table.flowId)]);
+
+export type ReservationMessageFlow = typeof reservationMessageFlows.$inferSelect;
+export type InsertReservationMessageFlow = typeof reservationMessageFlows.$inferInsert;
+export type CheckinPaymentSession = typeof checkinPaymentSessions.$inferSelect;
+
 // ==================== HOSTEL SETTINGS (Configuración Check-in) ====================
 export const hostelSettingsCheckin = mysqlTable("hostel_settings_checkin", {
   id: int("id").autoincrement().primaryKey(),

@@ -33,6 +33,10 @@ const reservationMessageFields = {
     es: ["reservationEarlyCheckinEmailEs", "reservationEarlyCheckinWhatsappEs"],
     en: ["reservationEarlyCheckinEmailEn", "reservationEarlyCheckinWhatsappEn"],
   },
+  manual_checkin: {
+    es: ["reservationManualCheckinEmailEs", "reservationManualCheckinEmailEs"],
+    en: ["reservationManualCheckinEmailEn", "reservationManualCheckinEmailEn"],
+  },
 } as const;
 
 const reservationMessageDefinitions: Array<{
@@ -58,10 +62,19 @@ const reservationMessageDefinitions: Array<{
     description:
       "Para el día de llegada cuando la recepción esté cerrada. Comparte habitación, códigos e instrucciones de acceso.",
   },
+  {
+    kind: "manual_checkin",
+    title: "Check-in Online sin códigos automáticos",
+    description: "Solicita los datos de todos los huéspedes; recepción facilitará los códigos manualmente después. Misma redacción por correo y WhatsApp.",
+  },
 ];
 
 export default function ConfiguracionCheckin() {
   const { data: settings, isLoading } = trpc.checkin.settings.get.useQuery();
+  const manualTemplates = trpc.checkin.messages.getTemplates.useQuery();
+  const updateManualTemplates = trpc.checkin.messages.updateTemplates.useMutation();
+  const [manualText, setManualText] = useState({ es: "", en: "" });
+  useEffect(() => { if (manualTemplates.data) setManualText(manualTemplates.data); }, [manualTemplates.data]);
   const utils = trpc.useUtils();
   const [saving, setSaving] = useState(false);
 
@@ -189,6 +202,7 @@ export default function ConfiguracionCheckin() {
     kind: ReservationMessageTemplateKind,
     language: "es" | "en"
   ) => {
+    if (kind === "manual_checkin") return manualText[language] || reservationMessageTemplate(kind, language);
     const [emailKey, whatsappKey] = reservationMessageFields[kind][language];
     const saved = [formData[emailKey], formData[whatsappKey]]
       .map(value => value.trim())
@@ -202,6 +216,7 @@ export default function ConfiguracionCheckin() {
     language: "es" | "en",
     value: string
   ) => {
+    if (kind === "manual_checkin") { setManualText(current => ({ ...current, [language]: value })); return; }
     const [emailKey, whatsappKey] = reservationMessageFields[kind][language];
     setFormData(current => ({
       ...current,
@@ -216,6 +231,7 @@ export default function ConfiguracionCheckin() {
     try {
       const synchronized = { ...formData };
       for (const { kind } of reservationMessageDefinitions) {
+        if (kind === "manual_checkin") continue;
         for (const language of ["es", "en"] as const) {
           const [emailKey, whatsappKey] = reservationMessageFields[kind][language];
           const value = messageTemplateValue(kind, language);
@@ -223,6 +239,7 @@ export default function ConfiguracionCheckin() {
           synchronized[whatsappKey] = value;
         }
       }
+      await updateManualTemplates.mutateAsync({ es: messageTemplateValue("manual_checkin", "es"), en: messageTemplateValue("manual_checkin", "en") });
       await updateSettings.mutateAsync(synchronized);
     } finally {
       setSaving(false);

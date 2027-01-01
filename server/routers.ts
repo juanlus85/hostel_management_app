@@ -2,6 +2,8 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { costcoRouter } from "./costcoRouter";
+import { reservationMessageFlowRouter } from "./reservationMessageFlowRouter";
+import { onlineMessagePolicy } from "./reservationMessageFlows";
 import {
   publicProcedure,
   protectedProcedure,
@@ -3381,6 +3383,7 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
 
   // ==================== CHECK-IN ====================
   checkin: router({
+    messages: reservationMessageFlowRouter,
     tablet: router({
       getLegalSettings: tabletProcedure.query(async () => {
         const settings = await db.getHostelSettings();
@@ -3998,10 +4001,11 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
             link.status === "completed" && link.guestId
               ? await db.getGuestById(link.guestId)
               : null;
+          const policy = await onlineMessagePolicy(link);
           return {
-            completed: link.status === "completed",
+            ...policy,
+            completed: link.status === "completed" && policy.formUnlocked,
             checkinMode: link.checkinMode,
-            sendCodes: link.checkinMode === "access",
             guestName: completedGuest?.firstName || "",
             email: link.email,
             prefilledFirstName: link.prefilledFirstName,
@@ -4011,18 +4015,18 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
             reservationNumber: link.reservationNumber,
             checkInDate: link.checkInDate,
             checkOutDate: link.checkOutDate,
-            roomType: assignment.roomType || link.roomType,
-            roomNumber: assignment.roomNumber || link.roomNumber,
+            roomType: policy.hideRoom ? "" : assignment.roomType || link.roomType,
+            roomNumber: policy.hideRoom ? "" : assignment.roomNumber || link.roomNumber,
             roomCode:
-              link.status === "completed" && link.checkinMode === "access"
+              link.status === "completed" && policy.sendCodes
                 ? link.roomCode
                 : "",
             entranceCode:
-              link.status === "completed" && link.checkinMode === "access"
+              link.status === "completed" && policy.sendCodes
                 ? link.entranceCode
                 : "",
-            floor: room?.floor || "",
-            floorLevel: room?.floorLevel || "",
+            floor: policy.hideRoom ? "" : room?.floor || "",
+            floorLevel: policy.hideRoom ? "" : room?.floorLevel || "",
             numberOfGuests: link.numberOfGuests,
             hostelName: settings?.hostelName || "The Spot Central Hostel",
             termsUrlEs: settings?.termsUrlEs || "",
@@ -4143,7 +4147,9 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
               message: `Este enlace requiere los datos de ${link.numberOfGuests} huésped(es)`,
             });
           }
-          const sendsCodes = link.checkinMode === "access";
+          const policy = await onlineMessagePolicy(link);
+          if (!policy.formUnlocked) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Primero debes completar el pago pendiente y confirmar su resultado con SumUp" });
+          const sendsCodes = policy.sendCodes;
           let entranceCode = sendsCodes ? link.entranceCode : null;
           if (sendsCodes && !entranceCode) {
             const accessCodeList = await db.getAllAccessCodes();
@@ -4297,14 +4303,15 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
           return {
             success: true,
             checkinMode: link.checkinMode,
+            purpose: policy.purpose,
             sendCodes: sendsCodes,
-            roomNumber: resolvedRoomNumber || "",
+            roomNumber: policy.hideRoom ? "" : resolvedRoomNumber || "",
             roomCode: sendsCodes ? link.roomCode : null,
             entranceCode: sendsCodes ? entranceCode : null,
             checkInDate: link.checkInDate,
-            roomType: resolvedRoomType || "",
-            floor: roomDetails?.floor || "",
-            floorLevel: roomDetails?.floorLevel || "",
+            roomType: policy.hideRoom ? "" : resolvedRoomType || "",
+            floor: policy.hideRoom ? "" : roomDetails?.floor || "",
+            floorLevel: policy.hideRoom ? "" : roomDetails?.floorLevel || "",
             hostelName: settings?.hostelName || "The Spot Central Hostel",
             hostelAddress: settings?.hostelAddress || "",
             hostelPhone: settings?.hostelPhone || "",

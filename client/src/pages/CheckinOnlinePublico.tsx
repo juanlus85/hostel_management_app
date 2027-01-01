@@ -4,6 +4,8 @@ import {
   Building2,
   CheckCircle2,
   Copy,
+  CreditCard,
+  ExternalLink,
   KeyRound,
   Loader2,
   Mail,
@@ -77,6 +79,9 @@ type GuestForm = {
 type OnlineCompletion = {
   success: boolean;
   checkinMode?: "access" | "early";
+  purpose?: "early" | "access" | "manual";
+  paymentRequired?: boolean;
+  paymentStatus?: "none" | "pending" | "paid";
   sendCodes?: boolean;
   roomNumber: string;
   roomCode?: string | null;
@@ -100,6 +105,33 @@ type OnlineCompletion = {
   houseRulesEs?: string;
   houseRulesEn?: string;
 };
+
+export function resolveOnlineCheckinPolicy(data: {
+  purpose?: "early" | "access" | "manual";
+  checkinMode?: "access" | "early";
+  sendCodes?: boolean;
+  paymentRequired?: boolean;
+  paymentStatus?: "none" | "pending" | "paid";
+  formUnlocked?: boolean;
+  completed?: boolean;
+}) {
+  const isEarly =
+    data.purpose === "early" || (!data.purpose && data.checkinMode === "early");
+  const isManual =
+    data.purpose === "manual" || (!isEarly && data.sendCodes === false);
+  const paymentLocked = Boolean(
+    data.paymentRequired &&
+      (!data.formUnlocked || data.paymentStatus !== "paid")
+  );
+  const canShowCodes = Boolean(
+    data.completed &&
+      !isEarly &&
+      !isManual &&
+      data.sendCodes !== false &&
+      !paymentLocked
+  );
+  return { isEarly, isManual, paymentLocked, canShowCodes };
+}
 
 function cleanArrivalCopy(text: string) {
   return text
@@ -155,22 +187,37 @@ const hostelLogo = import.meta.env.VITE_APP_LOGO;
 export default function CheckinOnlinePublico() {
   const [, params] = useRoute("/checkin-online/:token");
   const token = params?.token || "";
+  return <CheckinForToken key={token} token={token} />;
+}
+
+function CheckinForToken({ token }: { token: string }) {
   const [lang, setLang] = useState<Language>("es");
   const [submitted, setSubmitted] = useState<OnlineCompletion | null>(null);
   const [guests, setGuests] = useState<GuestForm[]>([emptyGuest()]);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const hydrated = useRef(false);
+  const mounted = useRef(true);
   const formRef = useRef<HTMLFormElement>(null);
   const {
     data: invitation,
     isLoading,
     error,
+    refetch,
+    isFetching,
   } = trpc.checkin.online.getPublic.useQuery(
     { token },
     { enabled: !!token, retry: false }
   );
   const complete = trpc.checkin.online.completePublic.useMutation();
+  const startPayment = trpc.checkin.messages.startPayment.useMutation();
+  const verifyPayment = trpc.checkin.messages.verifyPayment.useMutation();
   const t = (es: string, en: string) => (lang === "es" ? es : en);
-  const isEarlyCheckin =
-    invitation?.checkinMode === "early" || invitation?.sendCodes === false;
+  const {
+    isEarly: isEarlyCheckin,
+    isManual: isManualCheckin,
+    paymentLocked,
+  } = resolveOnlineCheckinPolicy(invitation || {});
   const termsUrl =
     lang === "es" ? invitation?.termsUrlEs : invitation?.termsUrlEn;
   const privacyUrl =
@@ -186,7 +233,15 @@ export default function CheckinOnlinePublico() {
   );
 
   useEffect(() => {
-    if (!invitation) return;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!invitation || hydrated.current) return;
+    hydrated.current = true;
     setLang(invitation.language as Language);
     setGuests(
       Array.from({ length: invitation.numberOfGuests }, (_, index) =>
@@ -209,7 +264,85 @@ export default function CheckinOnlinePublico() {
     invitation?.prefilledFirstName,
     invitation?.prefilledLastName,
     invitation?.prefilledPhone,
+    invitation,
   ]);
+
+  const showPaymentError = (paymentFailure: unknown) => {
+    if (!mounted.current) return;
+    const message =
+      paymentFailure instanceof Error
+        ? paymentFailure.message
+        : t("No se pudo comprobar el pago", "Could not check the payment");
+    setPaymentError(message);
+    toast.error(message);
+  };
+  const openPayment = async () => {
+    if (startPayment.isPending || verifyPayment.isPending) return;
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    setPaymentError(null);
+    try {
+      const result = await startPayment.mutateAsync({ token });
+      if (!mounted.current) {
+        tab?.close();
+        return;
+      }
+      if (result.paid) {
+        tab?.close();
+        const refreshed = await refetch();
+        if (refreshed.error) throw refreshed.error;
+        if (mounted.current)
+          toast.success(t("Pago confirmado", "Payment confirmed"));
+        return;
+      }
+      if (!result.url || new URL(result.url).protocol !== "https:")
+        throw new Error(
+          t(
+            "No se ha recibido una página de pago segura. Inténtalo de nuevo o contacta con recepción.",
+            "No secure payment page was returned. Try again or contact reception."
+          )
+        );
+      setPaymentUrl(result.url);
+      if (tab && !tab.closed) tab.location.replace(result.url);
+      else
+        toast.info(
+          t(
+            "Usa el enlace de abajo para abrir la página de pago.",
+            "Use the link below to open the payment page."
+          )
+        );
+    } catch (paymentFailure) {
+      tab?.close();
+      showPaymentError(paymentFailure);
+    }
+  };
+  const checkPayment = async () => {
+    if (startPayment.isPending || verifyPayment.isPending) return;
+    setPaymentError(null);
+    try {
+      const result = await verifyPayment.mutateAsync({ token });
+      if (!mounted.current) return;
+      const refreshed = await refetch();
+      if (refreshed.error) throw refreshed.error;
+      if (!mounted.current) return;
+      if (result.paid)
+        toast.success(
+          t(
+            "Pago confirmado. Puedes continuar con el formulario.",
+            "Payment confirmed. You can continue to the form."
+          )
+        );
+      else
+        toast.info(
+          t(
+            "El pago todavía no está confirmado. Si ya has pagado, espera un momento y comprueba de nuevo; no repitas el pago.",
+            "Payment is not confirmed yet. If you have already paid, wait a moment and check again; do not pay again."
+          )
+        );
+    } catch (paymentFailure) {
+      showPaymentError(paymentFailure);
+    }
+  };
 
   const updateGuest = (index: number, patch: Partial<GuestForm>) => {
     setGuests(current =>
@@ -222,6 +355,15 @@ export default function CheckinOnlinePublico() {
   };
 
   const submit = async () => {
+    if (paymentLocked) {
+      toast.error(
+        t(
+          "Debes completar y verificar el pago antes del formulario.",
+          "You must complete and verify payment before the form."
+        )
+      );
+      return;
+    }
     if (
       guests.some(
         guest =>
@@ -275,7 +417,13 @@ export default function CheckinOnlinePublico() {
           acceptedPrivacy: true as const,
         })),
       });
-      setSubmitted(result);
+      if (!mounted.current) return;
+      setSubmitted({
+        ...result,
+        purpose: result.purpose || invitation?.purpose,
+        paymentRequired: invitation?.paymentRequired,
+        paymentStatus: invitation?.paymentStatus,
+      });
     } catch (submissionError: any) {
       toast.error(
         submissionError.message ||
@@ -316,6 +464,165 @@ export default function CheckinOnlinePublico() {
         </Card>
       </div>
     );
+  if (paymentLocked)
+    return (
+      <div className="min-h-screen bg-slate-50 py-3 sm:py-10">
+        <main className="mx-auto max-w-xl px-3 sm:px-4">
+          <Card className="overflow-hidden">
+            <CardHeader className="space-y-4 px-4 sm:px-6">
+              <LanguageSwitch lang={lang} setLang={setLang} />
+              <div className="text-center">
+                <CreditCard className="mx-auto mb-3 h-10 w-10 text-primary" />
+                <CardTitle>
+                  {t("Pago previo al check-in", "Payment before check-in")}
+                </CardTitle>
+                <CardDescription className="mt-2">
+                  {invitation.hostelName}
+                </CardDescription>
+              </div>
+              <ol
+                className="grid grid-cols-3 gap-2 text-center text-xs leading-5"
+                aria-label={t("Pasos del check-in", "Check-in steps")}
+              >
+                <li
+                  className="rounded-lg border border-primary/30 bg-primary/5 p-2 font-semibold"
+                  aria-current="step"
+                >
+                  {t("1. Pagar", "1. Pay")}
+                </li>
+                <li className="rounded-lg border p-2 text-muted-foreground">
+                  {t("2. Formulario", "2. Form")}
+                </li>
+                <li className="rounded-lg border p-2 text-muted-foreground">
+                  {isEarlyCheckin
+                    ? t("3. Recepción", "3. Reception")
+                    : isManualCheckin
+                      ? t("3. Entrega manual", "3. Manual delivery")
+                      : t("3. Códigos", "3. Codes")}
+                </li>
+              </ol>
+            </CardHeader>
+            <CardContent className="space-y-4 px-4 pb-6 sm:px-6">
+              <div className="rounded-xl border bg-muted/30 p-4 text-center">
+                <p className="text-sm text-muted-foreground">
+                  {t("Importe a pagar", "Amount to pay")}
+                </p>
+                <p className="mt-1 text-3xl font-bold">
+                  {new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", {
+                    style: "currency",
+                    currency: "EUR",
+                  }).format((invitation.paymentAmountCents || 0) / 100)}
+                </p>
+                {invitation.paymentSandbox && (
+                  <p className="mt-3 rounded-md bg-amber-50 p-2 text-sm font-medium text-amber-950">
+                    {t(
+                      "Pago de prueba: no se cargan fondos reales.",
+                      "Test payment: no real funds will be charged."
+                    )}
+                  </p>
+                )}
+              </div>
+              <p className="text-sm leading-6 text-muted-foreground">
+                {t(
+                  "Paga en la página segura de SumUp. El formulario solo estará disponible después de verificar el pago. No guardamos datos de tu tarjeta.",
+                  "Pay on SumUp's secure page. The form will only be available after your payment is verified. We do not store your card details."
+                )}
+              </p>
+              <Button
+                type="button"
+                className="min-h-12 w-full whitespace-normal"
+                disabled={
+                  startPayment.isPending ||
+                  verifyPayment.isPending ||
+                  isFetching
+                }
+                onClick={() => void openPayment()}
+              >
+                {startPayment.isPending ? (
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                ) : (
+                  <ExternalLink className="mr-2 h-5 w-5" />
+                )}
+                {t("Abrir página de pago SumUp", "Open SumUp payment page")}
+              </Button>
+              {paymentUrl && (
+                <a
+                  className="block text-center text-sm font-medium text-primary underline"
+                  href={paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t(
+                    "Abrir el pago si no se ha abierto la nueva pestaña",
+                    "Open payment if the new tab did not open"
+                  )}
+                </a>
+              )}
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm leading-6">
+                  {t(
+                    "Al volver de SumUp, pulsa Comprobar pago. Volver a esta página no confirma el pago por sí solo. Si ya has pagado, no repitas el cobro: espera y comprueba de nuevo.",
+                    "When you return from SumUp, select Check payment. Returning to this page does not confirm payment by itself. If you have already paid, do not pay again: wait and check again."
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-12 w-full"
+                  disabled={
+                    startPayment.isPending ||
+                    verifyPayment.isPending ||
+                    isFetching
+                  }
+                  onClick={() => void checkPayment()}
+                >
+                  {verifyPayment.isPending || isFetching ? (
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="mr-2 h-5 w-5" />
+                  )}
+                  {t("Comprobar pago", "Check payment")}
+                </Button>
+              </div>
+              {paymentError && (
+                <p
+                  role="alert"
+                  className="break-words rounded-lg bg-rose-50 p-3 text-sm text-rose-900"
+                >
+                  {paymentError}
+                </p>
+              )}
+              {(invitation.hostelPhone || invitation.hostelEmail) && (
+                <div className="space-y-1 text-sm">
+                  <p className="font-medium">
+                    {t(
+                      "¿Necesitas ayuda? Contacta con recepción.",
+                      "Need help? Contact reception."
+                    )}
+                  </p>
+                  {invitation.hostelPhone && (
+                    <a
+                      className="block break-all text-primary underline"
+                      href={`tel:${invitation.hostelPhone}`}
+                    >
+                      {invitation.hostelPhone}
+                    </a>
+                  )}
+                  {invitation.hostelEmail && (
+                    <a
+                      className="block break-all text-primary underline"
+                      href={`mailto:${invitation.hostelEmail}`}
+                    >
+                      {invitation.hostelEmail}
+                    </a>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
   if (submitted)
     return (
       <ArrivalConfirmation
@@ -334,6 +641,9 @@ export default function CheckinOnlinePublico() {
         data={{
           success: true,
           checkinMode: invitation.checkinMode,
+          purpose: invitation.purpose,
+          paymentRequired: invitation.paymentRequired,
+          paymentStatus: invitation.paymentStatus,
           sendCodes: invitation.sendCodes,
           roomNumber: invitation.roomNumber,
           roomCode: invitation.roomCode,
@@ -406,13 +716,26 @@ export default function CheckinOnlinePublico() {
                       "Completa tu Pre-check-in de forma segura",
                       "Complete your Fast Check-in securely"
                     )
-                  : t(
-                      "Completa tu check-in online de forma segura",
-                      "Complete your online check-in securely"
-                    )}
+                  : isManualCheckin
+                    ? t(
+                        "Completa tu check-in online. Recepción te facilitará los códigos manualmente.",
+                        "Complete your online check-in. Reception will provide your codes manually."
+                      )
+                    : t(
+                        "Completa tu check-in online de forma segura",
+                        "Complete your online check-in securely"
+                      )}
               </CardDescription>
             </div>
-            {welcomeMessage && !isEarlyCheckin && (
+            {invitation.paymentRequired && (
+              <p className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
+                {t(
+                  "Pago confirmado · Paso 2: completa el formulario de todos los huéspedes.",
+                  "Payment confirmed · Step 2: complete the form for every guest."
+                )}
+              </p>
+            )}
+            {welcomeMessage && !isEarlyCheckin && !isManualCheckin && (
               <div className="whitespace-pre-line rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm leading-6">
                 {welcomeMessage}
               </div>
@@ -434,8 +757,18 @@ export default function CheckinOnlinePublico() {
             </div>
             {isEarlyCheckin && (
               <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
-                <p className="font-bold">{t("Documento físico original obligatorio", "Original physical document required")}</p>
-                <p className="mt-1">{t("Este Pre-check-in agiliza la llegada, pero cada huésped deberá presentar en recepción su documento físico original. Comprobaremos y validaremos los datos facilitados; sin el documento original físico, la entrada será denegada conforme a la normativa aplicable.", "Fast Check-in speeds up your arrival, but every guest must present the original physical document at reception. We will check and validate the information provided; without the original physical document, admission will be refused in accordance with applicable legal requirements.")}</p>
+                <p className="font-bold">
+                  {t(
+                    "Documento físico original obligatorio",
+                    "Original physical document required"
+                  )}
+                </p>
+                <p className="mt-1">
+                  {t(
+                    "Este Pre-check-in agiliza la llegada, pero cada huésped deberá presentar en recepción su documento físico original. Comprobaremos y validaremos los datos facilitados; sin el documento original físico, la entrada será denegada conforme a la normativa aplicable.",
+                    "Fast Check-in speeds up your arrival, but every guest must present the original physical document at reception. We will check and validate the information provided; without the original physical document, admission will be refused in accordance with applicable legal requirements."
+                  )}
+                </p>
               </div>
             )}
           </CardHeader>
@@ -478,10 +811,15 @@ export default function CheckinOnlinePublico() {
                 )}
                 {isEarlyCheckin
                   ? t("Completar Pre-check-in", "Complete Fast Check-in")
-                  : t(
-                      "Completar check-in y recibir códigos",
-                      "Complete check-in and receive codes"
-                    )}
+                  : isManualCheckin
+                    ? t(
+                        "Completar check-in · Entrega manual",
+                        "Complete check-in · Manual delivery"
+                      )
+                    : t(
+                        "Completar check-in y recibir códigos",
+                        "Complete check-in and receive codes"
+                      )}
               </Button>
             </form>
           </CardContent>
@@ -879,7 +1217,11 @@ function ArrivalConfirmation({
   data: OnlineCompletion;
 }) {
   const t = (es: string, en: string) => (lang === "es" ? es : en);
-  const sendsCodes = data.sendCodes !== false;
+  const { isEarly, canShowCodes: sendsCodes } = resolveOnlineCheckinPolicy({
+    ...data,
+    completed: data.success,
+    formUnlocked: !data.paymentRequired || data.paymentStatus === "paid",
+  });
   const copyCode = async (code?: string | null) => {
     if (!code) return;
     try {
@@ -903,7 +1245,15 @@ function ArrivalConfirmation({
             )}
             <CheckCircle2 className="mx-auto h-16 w-16 text-teal-600" />
             <CardTitle className="mt-3 text-2xl">
-              {t("¡Gracias por completar tu Pre-check-in!", "Thank you for completing your Fast Check-in!")}
+              {isEarly
+                ? t(
+                    "¡Gracias por completar tu Pre-check-in!",
+                    "Thank you for completing your Fast Check-in!"
+                  )
+                : t(
+                    "¡Check-in online completado!",
+                    "Online check-in completed!"
+                  )}
             </CardTitle>
             <CardDescription>
               {t(
@@ -915,18 +1265,41 @@ function ArrivalConfirmation({
           <CardContent className="space-y-5 text-center">
             <section className="rounded-xl border border-teal-200 bg-teal-50 p-5 text-sm leading-6 text-teal-950">
               <p className="font-semibold">
-                {t(`Gracias, ${guestName || ""}.`, `Thank you, ${guestName || ""}.`)}
+                {t(
+                  `Gracias, ${guestName || ""}.`,
+                  `Thank you, ${guestName || ""}.`
+                )}
               </p>
               <p className="mt-2">
-                {t(
-                  "Tu información nos permitirá preparar tu llegada y agilizar el Check-in en recepción. Te estaremos esperando para darte la bienvenida y facilitarte los datos de tu habitación.",
-                  "Your information will help us prepare your arrival and make your check-in at reception quicker. We will be expecting you to welcome you and provide your room details."
-                )}
+                {isEarly
+                  ? t(
+                      "Tu información nos permitirá preparar tu llegada y agilizar el Check-in en recepción. Te estaremos esperando para darte la bienvenida y facilitarte los datos de tu habitación.",
+                      "Your information will help us prepare your arrival and make your check-in at reception quicker. We will be expecting you to welcome you and provide your room details."
+                    )
+                  : t(
+                      "Tu registro online está completado. Recepción te facilitará los códigos de acceso manualmente; no se muestran ni se envían automáticamente en esta modalidad. Contacta con recepción para coordinar tu llegada.",
+                      "Your online registration is complete. Reception will provide the access codes manually; they are not displayed or sent automatically in this mode. Contact reception to arrange your arrival."
+                    )}
               </p>
             </section>
             <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5 text-left text-sm leading-6 text-amber-950">
-              <p className="font-bold">{t("Documento físico original obligatorio", "Original physical document required")}</p>
-              <p className="mt-2">{t("Para completar el registro al llegar, cada huésped deberá presentar en recepción su documento físico original. Comprobaremos y validaremos los datos facilitados; sin presentar el documento original físico, la entrada será denegada conforme a la normativa aplicable.", "To complete registration on arrival, every guest must present the original physical document at reception. We will check and validate the information provided; without the original physical document, admission will be refused in accordance with applicable legal requirements.")}</p>
+              <p className="font-bold">
+                {t(
+                  "Documento físico original obligatorio",
+                  "Original physical document required"
+                )}
+              </p>
+              <p className="mt-2">
+                {isEarly
+                  ? t(
+                      "Para completar el registro al llegar, cada huésped deberá presentar en recepción su documento físico original. Comprobaremos y validaremos los datos facilitados; sin presentar el documento original físico, la entrada será denegada conforme a la normativa aplicable.",
+                      "To complete registration on arrival, every guest must present the original physical document at reception. We will check and validate the information provided; without the original physical document, admission will be refused in accordance with applicable legal requirements."
+                    )
+                  : t(
+                      "Aunque el registro online esté completado, cada huésped debe presentar en recepción su documento físico original para comprobar y validar sus datos. Sin el documento original físico, la entrada será denegada conforme a la normativa aplicable.",
+                      "Even though online registration is complete, every guest must present their original physical document at reception so we can check and validate their details. Without the original physical document, admission will be refused in accordance with applicable legal requirements."
+                    )}
+              </p>
             </section>
             <GuideBlock
               icon={<Phone className="h-5 w-5" />}
@@ -934,12 +1307,18 @@ function ArrivalConfirmation({
             >
               <div className="space-y-1 text-left">
                 {data.hostelPhone && (
-                  <a className="block font-semibold text-teal-700 underline" href={`tel:${data.hostelPhone}`}>
+                  <a
+                    className="block font-semibold text-teal-700 underline"
+                    href={`tel:${data.hostelPhone}`}
+                  >
                     {data.hostelPhone}
                   </a>
                 )}
                 {data.hostelEmail && (
-                  <a className="block font-semibold text-teal-700 underline" href={`mailto:${data.hostelEmail}`}>
+                  <a
+                    className="block font-semibold text-teal-700 underline"
+                    href={`mailto:${data.hostelEmail}`}
+                  >
                     {data.hostelEmail}
                   </a>
                 )}
@@ -957,12 +1336,12 @@ function ArrivalConfirmation({
     lang
   );
   const roomType = translateRoomType(data.roomType, lang);
-  const roomNumber = (data.roomNumber || "").replace(/^(habitaci[oó]n|room)\s*/i, "").trim();
+  const roomNumber = (data.roomNumber || "")
+    .replace(/^(habitaci[oó]n|room)\s*/i, "")
+    .trim();
   const roomLocation = [
     floor,
-    roomNumber
-      ? `${t("habitación", "room")} ${roomNumber}`
-      : "",
+    roomNumber ? `${t("habitación", "room")} ${roomNumber}` : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -982,22 +1361,30 @@ function ArrivalConfirmation({
     hostelEmail: data.hostelEmail,
     checkInDate: data.checkInDate,
   };
-  const intro = cleanArrivalCopy(renderArrivalTemplate(
-    lang === "es" ? data.arrivalIntroEs : data.arrivalIntroEn,
-    context
-  ));
-  const keyInstructions = cleanArrivalCopy(renderArrivalTemplate(
-    lang === "es" ? data.keyInstructionsEs : data.keyInstructionsEn,
-    context
-  ));
-  const commonAreas = cleanArrivalCopy(renderArrivalTemplate(
-    lang === "es" ? data.commonAreasEs : data.commonAreasEn,
-    context
-  ));
-  const houseRules = cleanArrivalCopy(renderArrivalTemplate(
-    lang === "es" ? data.houseRulesEs : data.houseRulesEn,
-    context
-  ));
+  const intro = cleanArrivalCopy(
+    renderArrivalTemplate(
+      lang === "es" ? data.arrivalIntroEs : data.arrivalIntroEn,
+      context
+    )
+  );
+  const keyInstructions = cleanArrivalCopy(
+    renderArrivalTemplate(
+      lang === "es" ? data.keyInstructionsEs : data.keyInstructionsEn,
+      context
+    )
+  );
+  const commonAreas = cleanArrivalCopy(
+    renderArrivalTemplate(
+      lang === "es" ? data.commonAreasEs : data.commonAreasEn,
+      context
+    )
+  );
+  const houseRules = cleanArrivalCopy(
+    renderArrivalTemplate(
+      lang === "es" ? data.houseRulesEs : data.houseRulesEn,
+      context
+    )
+  );
   const defaultIntro = t(
     `Hola ${guestName}. Sigue estas indicaciones para acceder al hostel y a tu habitación.`,
     `Hello ${guestName}. Follow these instructions to access the hostel and your room.`
@@ -1036,15 +1423,10 @@ function ArrivalConfirmation({
             {t("¡Check-in completado!", "Check-in completed!")}
           </CardTitle>
           <CardDescription>
-            {sendsCodes
-              ? t(
-                  "Tus códigos y esta guía también se han enviado a tu email.",
-                  "Your codes and this guide have also been sent to your email."
-                )
-              : t(
-                  "Hemos recibido tus datos. Gracias por completar el Pre-check-in.",
-                  "We have received your details. Thank you for completing Fast Check-in."
-                )}
+            {t(
+              "Tus códigos y esta guía también se han enviado a tu email.",
+              "Your codes and this guide have also been sent to your email."
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -1056,43 +1438,51 @@ function ArrivalConfirmation({
               {intro || defaultIntro}
             </p>
           </section>
-          {sendsCodes ? <section className="grid gap-3 sm:grid-cols-2">
-            <CodeBox
-              label={t(
-                "1. Código de acceso al hostel",
-                "1. Hostel entrance code"
-              )}
-              code={data.entranceCode}
-              onCopy={copyCode}
-              copyLabel={t("Copiar", "Copy")}
-            />
-            <CodeBox
-              label={t("2. Código de tu habitación", "2. Your room code")}
-              code={data.roomCode}
-              onCopy={copyCode}
-              copyLabel={t("Copiar", "Copy")}
-            />
-          </section> : null}
-          {sendsCodes && <GuideBlock
-            icon={<KeyRound className="h-5 w-5" />}
-            title={t("Tu habitación", "Your room")}
-          >
-            <p className="font-medium">{roomType}</p>
-            <div className="mt-3 rounded-lg border-2 border-teal-300 bg-teal-50 p-3 text-center text-teal-950">
-              <p className="text-xs font-semibold uppercase tracking-wide">{t("Tu habitación", "Your room")}</p>
-              <p className="mt-1 text-2xl font-extrabold tracking-wide">
-                {roomNumber ? `${t("Habitación", "Room")} ${roomNumber}` : t("Habitación asignada", "Assigned room")}
-              </p>
-              {floor && <p className="mt-1 text-sm font-semibold">{floor}</p>}
-            </div>
-            <p className="mt-2 whitespace-pre-line">
-              {keyInstructions ||
-                t(
-                  "Utiliza el código de habitación indicado arriba para acceder.",
-                  "Use the room code shown above to access your room."
+          {sendsCodes ? (
+            <section className="grid gap-3 sm:grid-cols-2">
+              <CodeBox
+                label={t(
+                  "1. Código de acceso al hostel",
+                  "1. Hostel entrance code"
                 )}
-            </p>
-          </GuideBlock>}
+                code={data.entranceCode}
+                onCopy={copyCode}
+                copyLabel={t("Copiar", "Copy")}
+              />
+              <CodeBox
+                label={t("2. Código de tu habitación", "2. Your room code")}
+                code={data.roomCode}
+                onCopy={copyCode}
+                copyLabel={t("Copiar", "Copy")}
+              />
+            </section>
+          ) : null}
+          {sendsCodes && (
+            <GuideBlock
+              icon={<KeyRound className="h-5 w-5" />}
+              title={t("Tu habitación", "Your room")}
+            >
+              <p className="font-medium">{roomType}</p>
+              <div className="mt-3 rounded-lg border-2 border-teal-300 bg-teal-50 p-3 text-center text-teal-950">
+                <p className="text-xs font-semibold uppercase tracking-wide">
+                  {t("Tu habitación", "Your room")}
+                </p>
+                <p className="mt-1 text-2xl font-extrabold tracking-wide">
+                  {roomNumber
+                    ? `${t("Habitación", "Room")} ${roomNumber}`
+                    : t("Habitación asignada", "Assigned room")}
+                </p>
+                {floor && <p className="mt-1 text-sm font-semibold">{floor}</p>}
+              </div>
+              <p className="mt-2 whitespace-pre-line">
+                {keyInstructions ||
+                  t(
+                    "Utiliza el código de habitación indicado arriba para acceder.",
+                    "Use the room code shown above to access your room."
+                  )}
+              </p>
+            </GuideBlock>
+          )}
           {sendsCodes && data.wifiPassword && (
             <GuideBlock icon={<Wifi className="h-5 w-5" />} title="Wi‑Fi">
               <p>
@@ -1144,32 +1534,34 @@ function ArrivalConfirmation({
               )}
             </div>
           </GuideBlock>
-          {sendsCodes && <section className="rounded-xl border bg-slate-50 p-5">
-            <h2 className="mb-3 font-bold text-slate-900">
-              {t(
-                "Guardar o compartir estas instrucciones",
-                "Save or share these instructions"
-              )}
-            </h2>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="flex-1">
-                <a href={emailHref}>
-                  <Mail className="mr-2 h-4 w-4" />
-                  {t("Enviar por email", "Send by email")}
-                </a>
-              </Button>
-              <Button asChild variant="outline" className="flex-1">
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <MessageCircle className="mr-2 h-4 w-4" />
-                  WhatsApp
-                </a>
-              </Button>
-            </div>
-          </section>}
+          {sendsCodes && (
+            <section className="rounded-xl border bg-slate-50 p-5">
+              <h2 className="mb-3 font-bold text-slate-900">
+                {t(
+                  "Guardar o compartir estas instrucciones",
+                  "Save or share these instructions"
+                )}
+              </h2>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Button asChild className="flex-1">
+                  <a href={emailHref}>
+                    <Mail className="mr-2 h-4 w-4" />
+                    {t("Enviar por email", "Send by email")}
+                  </a>
+                </Button>
+                <Button asChild variant="outline" className="flex-1">
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle className="mr-2 h-4 w-4" />
+                    WhatsApp
+                  </a>
+                </Button>
+              </div>
+            </section>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -1276,7 +1668,9 @@ function LanguageSwitch({
 }) {
   return (
     <div className="rounded-xl border-2 border-slate-300 bg-slate-50 p-2 shadow-sm">
-      <p className="mb-2 text-center text-xs font-bold uppercase tracking-[0.16em] text-slate-700">Idioma / Language</p>
+      <p className="mb-2 text-center text-xs font-bold uppercase tracking-[0.16em] text-slate-700">
+        Idioma / Language
+      </p>
       <div className="grid grid-cols-2 gap-2">
         <Button
           type="button"

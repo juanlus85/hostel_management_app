@@ -6,7 +6,7 @@ import {
 } from "../shared/reservationMessageTemplates";
 
 export type ReservationMessageLanguage = "es" | "en";
-export type ReservationMessageType = "welcome" | "online_checkin" | "early_checkin";
+export type ReservationMessageType = "welcome" | "online_checkin" | "early_checkin" | "manual_checkin";
 export type ReservationMessageChannel = "email" | "whatsapp";
 
 type ReservationMessageTemplates = {
@@ -16,6 +16,8 @@ type ReservationMessageTemplates = {
   reservationCheckinEmailEn?: string | null;
   reservationEarlyCheckinEmailEs?: string | null;
   reservationEarlyCheckinEmailEn?: string | null;
+  reservationManualCheckinEmailEs?: string | null;
+  reservationManualCheckinEmailEn?: string | null;
   reservationWelcomeWhatsappEs?: string | null;
   reservationWelcomeWhatsappEn?: string | null;
   reservationCheckinWhatsappEs?: string | null;
@@ -54,7 +56,9 @@ export function configuredReservationTemplate(
       ? "reservationWelcome"
       : messageType === "online_checkin"
         ? "reservationCheckin"
-        : "reservationEarlyCheckin";
+        : messageType === "manual_checkin"
+          ? "reservationManualCheckin"
+          : "reservationEarlyCheckin";
   const locale = language === "en" ? "En" : "Es";
   const emailKey = `${base}Email${locale}` as keyof ReservationMessageTemplates;
   const whatsappKey = `${base}Whatsapp${locale}` as keyof ReservationMessageTemplates;
@@ -293,7 +297,7 @@ export function buildConfiguredOnlineCheckinEmail(
   checkinUrl: string,
   language: ReservationMessageLanguage,
   hostel: TemplateHostel,
-  mode: "access" | "early" = "access"
+  mode: "access" | "early" | "manual" = "access"
 ) {
   const privateContext = checkinInvitationContext(context);
   const text = renderConfiguredReservationMessage(
@@ -303,6 +307,10 @@ export function buildConfiguredOnlineCheckinEmail(
     checkinUrl,
     language
   );
+  if (mode === "manual") {
+    const fallback = renderConfiguredReservationMessage(reservationMessageTemplate("manual_checkin", language), privateContext, hostel, checkinUrl, language) || "";
+    return buildEditedReservationEmail(language === "en" ? "Complete your online check-in · access codes provided separately" : "Completa tu check-in online · códigos por separado", text || fallback);
+  }
   if (!text) return buildOnlineCheckinInvitation(privateContext, checkinUrl, language, mode);
   const subject =
     language === "en"

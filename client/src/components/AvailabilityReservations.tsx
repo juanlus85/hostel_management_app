@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { BedDouble, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardCopy, CreditCard, Euro, FileText, Loader2, Mail, MessageCircle, PencilLine, PlusCircle, ReceiptText, RefreshCw, Send, StickyNote } from "lucide-react";
+import { BedDouble, CalendarDays, CheckCircle2, ClipboardCheck, CreditCard, Euro, FileText, Loader2, PencilLine, PlusCircle, ReceiptText, RefreshCw, Send, StickyNote } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { buildReservationAgenda, type ReservationAgendaTone } from "@shared/reservationAgenda";
@@ -18,6 +18,7 @@ import { hasAgendaRateChanged, isLargeAgendaRateChange, parseAgendaRate } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CheckinPresencial from "@/pages/checkin/CheckinPresencial";
 import { CreateCloudbedsReservationDialog } from "@/components/CreateCloudbedsReservationDialog";
+import { ReservationMessageComposer } from "@/components/ReservationMessageComposer";
 
 const madridDate = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Europe/Madrid" });
 const agendaToneClasses: Record<ReservationAgendaTone, string> = {
@@ -40,10 +41,6 @@ type CloudbedsStatus = typeof statusOptions[number]["value"];
 type PaymentDraft = { type: string; label: string; amount: string; description: string; paymentDate: string; isDeposit: boolean };
 type PendingPayment = PaymentDraft & { amountNumber: number };
 type PendingStatus = { status: CloudbedsStatus; label: string };
-type MessageLanguage = "es" | "en";
-type ReservationMessageType = "welcome" | "online_checkin" | "early_checkin";
-type WelcomeEditor = { reservationId: number; guestName: string; guestEmail: string; messageType: ReservationMessageType; subject: string; message: string };
-type WhatsAppEditor = { reservationId: number; guestName: string; messageType: ReservationMessageType; message: string };
 type AgendaRateEditor = { roomTypeName: string; date: string; rateId: string; previousRate: number; rateText: string };
 
 function getReservationWindow(startDate: string) {
@@ -179,9 +176,6 @@ export function AvailabilityReservations({
   const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null);
   const [statusEditor, setStatusEditor] = useState<CloudbedsStatus | null>(null);
   const [pendingStatus, setPendingStatus] = useState<PendingStatus | null>(null);
-  const [messageLanguage, setMessageLanguage] = useState<MessageLanguage>("es");
-  const [welcomeEditor, setWelcomeEditor] = useState<WelcomeEditor | null>(null);
-  const [whatsAppEditor, setWhatsAppEditor] = useState<WhatsAppEditor | null>(null);
   const [newReservationSlot, setNewReservationSlot] = useState<{ date: string; roomTypeId?: string | null; roomTypeName?: string | null; roomName?: string | null } | null>(null);
   const [agendaAvailability, setAgendaAvailability] = useState<AgendaAvailabilityResult | null>(null);
   const [agendaAvailabilityError, setAgendaAvailabilityError] = useState<string | null>(null);
@@ -356,21 +350,6 @@ export function AvailabilityReservations({
     },
     onError: error => toast.error(error.message),
   });
-  const prepareReservationMessage = trpc.checkin.externalImports.prepareCloudbedsReservationWelcome.useMutation({
-    onError: error => toast.error(error.message),
-  });
-  const sendReservationEmail = trpc.checkin.externalImports.sendCloudbedsReservationEmail.useMutation({
-    onSuccess: (_result, variables) => {
-      toast.success(variables.messageType === "welcome" ? "Correo de bienvenida enviado" : variables.messageType === "early_checkin" ? "Invitación de Pre-check-in enviada" : "Invitación de Check-in con códigos enviada");
-      setWelcomeEditor(null);
-      if (selectedId !== null) utils.checkin.externalImports.getCloudbedsUpcomingReservationDetail.invalidate({ id: selectedId });
-      utils.checkin.externalImports.listCloudbedsUpcomingReservations.invalidate({ dateFrom: window.dateFrom, dateTo: window.dateTo });
-    },
-    onError: error => toast.error(error.message),
-  });
-  const prepareReservationWhatsApp = trpc.checkin.externalImports.prepareCloudbedsReservationWhatsApp.useMutation({
-    onError: error => toast.error(error.message),
-  });
   const updateAgendaRates = trpc.cloudbedsAvailability.updateRates.useMutation({
     onSuccess: result => {
       setPendingAgendaRates(null);
@@ -527,74 +506,6 @@ export function AvailabilityReservations({
     if (!statusEditor) return;
     const label = statusOptions.find(option => option.value === statusEditor)?.label || statusEditor;
     setPendingStatus({ status: statusEditor, label });
-  };
-  const editReservationEmail = async (messageType: ReservationMessageType) => {
-    if (!reservation?.guestEmail) return toast.error("La reserva no tiene correo electrónico");
-    try {
-      const draft = await prepareReservationMessage.mutateAsync({ externalReservationId: reservation.id, language: messageLanguage, messageType });
-      setWelcomeEditor({ reservationId: reservation.id, guestName: reservation.guestName || "este huésped", guestEmail: reservation.guestEmail, messageType, subject: draft.subject, message: draft.text });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo preparar el correo");
-    }
-  };
-  const editReservationWhatsApp = async (messageType: ReservationMessageType) => {
-    if (!reservation) return;
-    try {
-      const draft = await prepareReservationWhatsApp.mutateAsync({ externalReservationId: reservation.id, language: messageLanguage, messageType });
-      setWhatsAppEditor({ reservationId: reservation.id, guestName: reservation.guestName || "este huésped", messageType, message: draft.message });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo preparar WhatsApp");
-    }
-  };
-  const copyReservationCodes = async () => {
-    if (!reservation) return;
-    try {
-      const draft = await prepareReservationMessage.mutateAsync({
-        externalReservationId: reservation.id,
-        language: messageLanguage,
-        messageType: "welcome",
-      });
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(draft.text);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = draft.text;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        textarea.remove();
-      }
-      toast.success("Mensaje de códigos copiado al portapapeles");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo copiar el mensaje de códigos");
-    }
-  };
-  const sendEditedWelcome = () => {
-    if (!welcomeEditor) return;
-    if (!welcomeEditor.subject.trim() || !welcomeEditor.message.trim()) return toast.error("Indica el asunto y el contenido del correo");
-    if (!globalThis.window.confirm(`¿Enviar el correo personalizado a ${welcomeEditor.guestName} (${welcomeEditor.guestEmail})?`)) return;
-    sendReservationEmail.mutate({
-      externalReservationId: welcomeEditor.reservationId,
-      messageType: welcomeEditor.messageType,
-      language: messageLanguage,
-      subject: welcomeEditor.subject,
-      message: welcomeEditor.message,
-    });
-  };
-  const openEditedWhatsApp = async () => {
-    if (!whatsAppEditor?.message.trim()) return toast.error("Indica el mensaje de WhatsApp");
-    try {
-      const draft = await prepareReservationWhatsApp.mutateAsync({ externalReservationId: whatsAppEditor.reservationId, messageType: whatsAppEditor.messageType, language: messageLanguage, message: whatsAppEditor.message });
-      const phone = draft.phone.replace(/\D/g, "");
-      if (!phone) throw new Error("El teléfono de la reserva no es válido");
-      globalThis.window.open(`https://wa.me/${phone}?text=${encodeURIComponent(draft.message)}`, "_blank", "noopener,noreferrer");
-      setWhatsAppEditor(null);
-      toast.success("WhatsApp preparado. Confirma el envío desde WhatsApp.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo preparar WhatsApp");
-    }
   };
   return <div className="flex flex-col gap-5">
     <Card className="border-sky-100 shadow-sm">
@@ -765,40 +676,29 @@ export function AvailabilityReservations({
           </TabsContent>
 
           <TabsContent value="checkin" className="mt-4 space-y-4">
-            {canManageMessages ? <section className="rounded-xl border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><p className="font-semibold">Check-in y mensajería</p><p className="mt-1 text-sm text-muted-foreground">Los correos se envían solo tras confirmar. WhatsApp abre un borrador para revisión y envío manual.</p></div>
-                <div className="flex rounded-md border bg-background p-0.5 text-xs"><Button variant={messageLanguage === "es" ? "secondary" : "ghost"} size="sm" className="h-7 px-2" onClick={() => setMessageLanguage("es")}>ES</Button><Button variant={messageLanguage === "en" ? "secondary" : "ghost"} size="sm" className="h-7 px-2" onClick={() => setMessageLanguage("en")}>EN</Button></div>
+            {canManageMessages ? <>
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border p-3 sm:p-4">
+                <Button type="button" variant="outline" className="min-h-11" disabled={setReviewed.isPending} onClick={() => setReviewed.mutate({ id: reservation.id, isReviewed: !reservation.isReviewed })}><CheckCircle2 className="mr-2 h-4 w-4 shrink-0" />{reservation.isReviewed ? "Quitar revisión" : "Marcar revisada"}</Button>
+                <p className="text-xs text-muted-foreground">La revisión de la reserva es independiente de los mensajes y del pago.</p>
               </div>
-              {onlineCheckinSent && (
-                <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
-                  <p className="font-semibold">Check-in con códigos ya enviado</p>
-                  <p className="mt-1">Se envió por correo el {new Date(onlineCheckinSent.sentAt || onlineCheckinSent.createdAt).toLocaleString("es-ES")}.</p>
-                </div>
-              )}
-              {earlyCheckinSent && (
-                <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
-                  <p className="font-semibold">Pre-check-in ya enviado</p>
-                  <p className="mt-1">Se envió por correo el {new Date(earlyCheckinSent.sentAt || earlyCheckinSent.createdAt).toLocaleString("es-ES")}.</p>
-                </div>
-              )}
-              {welcomeEditor ? <div className="mt-4 space-y-4 rounded-lg border bg-muted/20 p-4"><div><p className="font-medium">Personalizar correo</p><p className="mt-1 text-sm text-muted-foreground">Revisa el correo antes de enviarlo a {welcomeEditor.guestEmail}.</p></div><div className="space-y-2"><label htmlFor="reservation-email-subject" className="text-sm font-medium">Asunto</label><Input id="reservation-email-subject" value={welcomeEditor.subject} onChange={event => setWelcomeEditor(current => current ? { ...current, subject: event.target.value } : current)} /></div><div className="space-y-2"><label htmlFor="reservation-email-message" className="text-sm font-medium">Mensaje</label><textarea id="reservation-email-message" className="min-h-48 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={welcomeEditor.message} onChange={event => setWelcomeEditor(current => current ? { ...current, message: event.target.value } : current)} /></div><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setWelcomeEditor(null)}>Cancelar</Button><Button onClick={sendEditedWelcome} disabled={sendReservationEmail.isPending}>{sendReservationEmail.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{welcomeEditor.messageType === "online_checkin" ? "Enviar Check-in con códigos" : welcomeEditor.messageType === "early_checkin" ? "Enviar Pre-check-in" : "Enviar bienvenida"}</Button></div></div> : whatsAppEditor ? <div className="mt-4 space-y-4 rounded-lg border bg-muted/20 p-4"><div><p className="font-medium">Personalizar WhatsApp</p><p className="mt-1 text-sm text-muted-foreground">Se abrirá un borrador en WhatsApp para enviarlo manualmente.</p></div><div className="space-y-2"><label htmlFor="reservation-whatsapp-message" className="text-sm font-medium">Mensaje</label><textarea id="reservation-whatsapp-message" className="min-h-48 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={whatsAppEditor.message} onChange={event => setWhatsAppEditor(current => current ? { ...current, message: event.target.value } : current)} /></div><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setWhatsAppEditor(null)}>Cancelar</Button><Button onClick={openEditedWhatsApp} disabled={prepareReservationWhatsApp.isPending}>{prepareReservationWhatsApp.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Abrir WhatsApp</Button></div></div> : <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button variant="outline" className="min-h-11 justify-start px-2 text-left text-xs leading-tight" disabled={setReviewed.isPending} onClick={() => setReviewed.mutate({ id: reservation.id, isReviewed: !reservation.isReviewed })}><CheckCircle2 className="mr-2 h-4 w-4 shrink-0" />{reservation.isReviewed ? "Quitar revisión" : "Marcar revisada"}</Button>
-                <Button variant="outline" className="min-h-11 justify-start px-2 text-left text-xs leading-tight" disabled={prepareReservationMessage.isPending} onClick={copyReservationCodes}><ClipboardCopy className="mr-2 h-4 w-4 shrink-0" />Copiar mensaje de códigos</Button>
-
-                <p className="col-span-2 mt-2 border-t pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Códigos de acceso</p>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationMessage.isPending} onClick={() => editReservationEmail("welcome")}><Mail className="mr-2 h-4 w-4 shrink-0" />Enviar códigos · Email</Button>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationWhatsApp.isPending} onClick={() => editReservationWhatsApp("welcome")}><MessageCircle className="mr-2 h-4 w-4 shrink-0" />Enviar códigos · WhatsApp</Button>
-
-                <p className="col-span-2 mt-2 border-t pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pre-check-in · Sin códigos</p>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationMessage.isPending} onClick={() => editReservationEmail("early_checkin")}><Mail className="mr-2 h-4 w-4 shrink-0" />Enviar Pre-check-in · Email</Button>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationWhatsApp.isPending} onClick={() => editReservationWhatsApp("early_checkin")}><MessageCircle className="mr-2 h-4 w-4 shrink-0" />Enviar Pre-check-in · WhatsApp</Button>
-
-                <p className="col-span-2 mt-2 border-t pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Check-in con códigos</p>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationMessage.isPending} onClick={() => editReservationEmail("online_checkin")}><Mail className="mr-2 h-4 w-4 shrink-0" />Enviar Check-in con códigos · Email</Button>
-                <Button variant="outline" className="min-h-12 justify-start whitespace-normal px-2 text-left text-xs leading-tight" disabled={prepareReservationWhatsApp.isPending} onClick={() => editReservationWhatsApp("online_checkin")}><MessageCircle className="mr-2 h-4 w-4 shrink-0" />Enviar Check-in con códigos · WhatsApp</Button>
-              </div>}
-            </section> : <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">Las acciones de comunicación requieren un usuario de recepción o administración.</p>}
+              {(onlineCheckinSent || earlyCheckinSent) && <section className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 sm:p-4" aria-label="Invitaciones anteriores">
+                <p className="font-semibold">Invitaciones anteriores</p>
+                {onlineCheckinSent && <p><Badge variant="outline" className="mr-2">Check-in con códigos enviado</Badge>Correo del {new Date(onlineCheckinSent.sentAt || onlineCheckinSent.createdAt).toLocaleString("es-ES")}</p>}
+                {earlyCheckinSent && <p><Badge variant="outline" className="mr-2">Pre-check-in enviado</Badge>Correo del {new Date(earlyCheckinSent.sentAt || earlyCheckinSent.createdAt).toLocaleString("es-ES")}</p>}
+                <p className="text-xs">Una invitación enviada no implica que el huésped haya completado el registro.</p>
+              </section>}
+              <ReservationMessageComposer
+                externalReservationId={reservation.id}
+                guestName={reservation.guestName || ""}
+                guestEmail={reservation.guestEmail || null}
+                guestPhone={reservation.guestPhone || null}
+                amountPending={reservation.amountPending ?? null}
+                onChanged={() => {
+                  void utils.checkin.externalImports.getCloudbedsUpcomingReservationDetail.invalidate({ id: reservation.id });
+                  void utils.checkin.externalImports.listCloudbedsUpcomingReservations.invalidate({ dateFrom: window.dateFrom, dateTo: window.dateTo });
+                }}
+              />
+            </> : <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">Las acciones de comunicación requieren un usuario de recepción o administración.</p>}
           </TabsContent>
         </Tabs>}
       </DialogContent>

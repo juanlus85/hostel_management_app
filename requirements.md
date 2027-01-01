@@ -1,4 +1,4 @@
-# Navegación, pedidos y estadísticas
+# Requisitos de la aplicación
 
 ## Estadísticas Tienda: archivo de ventas por producto
 
@@ -24,8 +24,26 @@ Pedidos Bocatas muestra en pequeño bajo cada nombre las unidades netas vendidas
 
 ## Cloudbeds y Loyverse
 
-«Importaciones externas» no aparece en el menú principal, pero conserva ruta, credenciales, datos y servicios. Cajas, disponibilidad del hostel, dashboard y sincronización de stock mantienen sus integraciones existentes. No se altera la lógica de reservas Cloudbeds.
+«Importaciones externas» no aparece en el menú principal, pero conserva ruta, credenciales, datos y servicios. Cajas, disponibilidad del hostel, dashboard y sincronización de stock mantienen sus integraciones existentes. La nueva gestión de mensajes no altera el calendario, el orden físico de las habitaciones, los precios ni las asignaciones de reservas Cloudbeds.
+
+## Mensajes y check-in de las reservas
+
+Desde la pestaña de check-in y mensajería de cada reserva habrá un único compositor, en lugar de botones separados por modalidad y canal. Recepción seleccionará español o inglés, finalidad y canal; después generará un borrador editable para enviar por correo, preparar WhatsApp o copiar. Abrir WhatsApp solo cuenta como borrador preparado, no como mensaje enviado. La redacción de cada modalidad será la misma por ambos canales y seguirá siendo personalizable desde Configuración. Se conservará la compatibilidad de los enlaces y servicios anteriores.
+
+Se distinguen cuatro modalidades: pre-check-in anticipado para agilizar la llegada; check-in online con códigos automáticos al completar todos los huéspedes, destinado a llegadas con recepción cerrada; check-in online sin códigos, que recepción facilitará manualmente después; y mensaje directo con códigos sin formulario. El modo manual no se presenta como pre-check-in. En el anticipado no se revela habitación, planta ni códigos al huésped, aunque la habitación real se conserva en su registro interno. Se mantiene el aviso sobre presentar el documento físico original y los indicadores diferenciados de invitación enviada y registro completado.
+
+Recepción podrá exigir un pago previo e indicar el importe pendiente para las invitaciones con formulario. El mensaje enviará un enlace estable a la aplicación: primero el huésped paga en la página alojada de SumUp, después completa el formulario y, únicamente si se seleccionó entrega automática, recibe los códigos. No se facilitarán códigos ni se permitirá completar el registro antes de verificar el pago en el servidor. Un regreso desde SumUp o un aviso de webhook no prueban por sí solos que se haya pagado. No se almacenarán datos de tarjeta.
+
+El usuario ha elegido que un pago confirmado por SumUp se registre automáticamente también en la reserva de Cloudbeds. Se utilizará el método de pago SumUp real configurado en Cloudbeds y una referencia estable de la transacción, sin sustituirlo silenciosamente por otro método. El pago y su sincronización tendrán estados independientes: una caída de Cloudbeds no anula un pago válido ni solicita otro cobro. Se prevendrán registros duplicados; cuando no sea posible determinar si una petición de Cloudbeds llegó a registrarse, se comprobarán los movimientos antes de cualquier reintento y se mostrará la necesidad de revisión si persiste la incertidumbre. Las credenciales iniciales de SumUp corresponden a pruebas: el usuario autoriza registrar esos pagos simulados en Cloudbeds únicamente en reservas ficticias. Recepción deberá indicarlo explícitamente para cada flujo de pruebas; por defecto no se trasladan fondos simulados a Cloudbeds.
+
+La integración requiere credenciales de SumUp, configuración del método Cloudbeds, URL pública accesible y nuevas tablas aditivas. Las pruebas automatizadas usarán servicios externos simulados y MySQL aislado, nunca datos de producción. Las pruebas externas de SumUp se harán solo tras comprobar que el comercio es sandbox; cualquier prueba Cloudbeds necesitará una reserva ficticia concreta, no se elegirá una reserva real para validar. Las credenciales no se guardarán en código ni en GitHub. El despliegue al VPS sigue requiriendo una petición explícita; la subida a GitHub se realiza para cada nueva versión según la autorización permanente del usuario.
+
+En el VPS se configurará `PUBLIC_APP_URL` con la URL HTTPS pública de la aplicación. Si no se puede confirmar el resultado de un envío SMTP, se informará a recepción y no se repetirá automáticamente; deberá comprobar el envío antes de reenviar. Un fallo de sincronización Cloudbeds conserva el pago confirmado y su estado pendiente de recuperación.
 
 ## Identificación de versión
 
 La interfaz mantiene la versión y fecha/hora de preparación de cada entrega.
+
+## Guardado y subida de versiones
+
+Cada nueva versión terminada se guarda en Manus y se sube también a `juanlus85/hostel_management_app` en GitHub, sin solicitar una nueva autorización para esa subida. Se conserva la historia existente y no se hace force-push. Manus continúa como repositorio canónico y GitHub como copia separada. Esta autorización no habilita publicar la web ni desplegar al VPS automáticamente.

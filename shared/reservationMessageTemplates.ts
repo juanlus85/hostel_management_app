@@ -1,7 +1,8 @@
 export type ReservationMessageTemplateKind =
   | "welcome"
   | "online_checkin"
-  | "early_checkin";
+  | "early_checkin"
+  | "manual_checkin";
 export type ReservationMessageTemplateLanguage = "es" | "en";
 
 /**
@@ -12,6 +13,36 @@ export const RESERVATION_MESSAGE_TEMPLATES: Record<
   ReservationMessageTemplateKind,
   Record<ReservationMessageTemplateLanguage, string>
 > = {
+  manual_checkin: {
+    es: `Hola {{NOMBRE_HUESPED}},
+
+Te escribimos desde {{NOMBRE_HOSTEL}}, en Sevilla. Tienes una reserva con nosotros el {{FECHA_LLEGADA}}.
+
+Para preparar tu llegada, te pedimos que revises la información disponible y completes los documentos y la firma de todos los huéspedes en este formulario de Check-in Online:
+
+{{ENLACE_CHECKIN}}
+
+En esta modalidad no recibirás códigos de acceso automáticamente. Recepción te los facilitará después, junto con las indicaciones para tu llegada.
+
+Cada huésped deberá presentar su documento físico original para comprobar y validar la información facilitada.
+
+Gracias y buen viaje,
+{{NOMBRE_HOSTEL}}`,
+    en: `Hello {{NOMBRE_HUESPED}},
+
+We are writing to you from {{NOMBRE_HOSTEL}}, in Seville. You have a reservation with us on {{FECHA_LLEGADA}}.
+
+To prepare your arrival, please review the available booking information and complete the identity documents and signature for every guest in this Online Check-in form:
+
+{{ENLACE_CHECKIN}}
+
+Access codes will not be delivered automatically in this mode. Reception will provide them separately, together with your arrival instructions.
+
+Every guest must present their original physical identity document so we can check and validate the information provided.
+
+Thank you and have a safe journey,
+{{NOMBRE_HOSTEL}}`,
+  },
   welcome: {
     es: `Hola {{NOMBRE_HUESPED}},
 
@@ -167,6 +198,8 @@ export function canonicalReservationTemplateKey(
       ? "reservationWelcomeEmail"
       : kind === "online_checkin"
         ? "reservationCheckinEmail"
-        : "reservationEarlyCheckinEmail";
+        : kind === "manual_checkin"
+          ? "reservationManualCheckinEmail"
+          : "reservationEarlyCheckinEmail";
   return `${base}${locale}` as const;
 }
