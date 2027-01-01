@@ -150,7 +150,6 @@ function ComposerForReservation({
   const [channel, setChannel] = useState<Channel>("email");
   const [requiresPayment, setRequiresPayment] = useState(false);
   const [amount, setAmount] = useState(() => initialAmount(amountPending));
-  const [allowTestCloudbeds, setAllowTestCloudbeds] = useState(false);
   const [draft, setDraft] = useState<MessageDraft | null>(null);
   const [invalidated, setInvalidated] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState(false);
@@ -231,7 +230,7 @@ function ComposerForReservation({
         language,
         requiresPayment: paymentEnabled,
         amount: paymentEnabled ? normalizedAmount : "0",
-        allowTestCloudbeds: paymentEnabled && allowTestCloudbeds,
+        allowTestCloudbeds: false,
         requestId: requestId.current,
       });
       if (!mounted.current) return;
@@ -419,7 +418,6 @@ function ComposerForReservation({
               setPurpose(nextPurpose);
               if (nextPurpose === "direct") {
                 setRequiresPayment(false);
-                setAllowTestCloudbeds(false);
               }
             }}
           >
@@ -458,7 +456,6 @@ function ComposerForReservation({
                 onCheckedChange={value => {
                   invalidateDraft();
                   setRequiresPayment(value === true);
-                  if (value !== true) setAllowTestCloudbeds(false);
                 }}
               />
               <Label htmlFor={`${id}-payment`} className="leading-5">
@@ -491,26 +488,6 @@ function ComposerForReservation({
                     invitación con pago previo.
                   </p>
                 )}
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id={`${id}-sandbox`}
-                    checked={allowTestCloudbeds}
-                    onCheckedChange={value => {
-                      invalidateDraft();
-                      setAllowTestCloudbeds(value === true);
-                    }}
-                  />
-                  <Label htmlFor={`${id}-sandbox`} className="leading-5">
-                    Reserva ficticia: permitir registrar pago de prueba en
-                    Cloudbeds
-                  </Label>
-                </div>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Desactivado por defecto. Márcalo solo para una reserva
-                  ficticia autorizada: un pago simulado puede crear un
-                  movimiento en Cloudbeds. Sin esta autorización, los pagos de
-                  prueba no se trasladan a Cloudbeds.
-                </p>
               </>
             )}
           </div>
@@ -558,6 +535,18 @@ function ComposerForReservation({
             {draft.sandbox && draft.requiresPayment && (
               <Badge variant="outline">Pago de prueba</Badge>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto min-h-10 shrink-0"
+              aria-label="Copiar texto del mensaje"
+              disabled={busy || !draft.text.trim()}
+              onClick={() => void copy()}
+            >
+              <ClipboardCopy className="mr-2 h-4 w-4" />
+              Copiar texto
+            </Button>
           </div>
           {channel === "email" && (
             <div className="space-y-2">
@@ -639,16 +628,7 @@ function ComposerForReservation({
                 )}
                 Preparar WhatsApp
               </Button>
-            ) : (
-              <Button
-                type="button"
-                disabled={!canDeliver}
-                onClick={() => void copy()}
-              >
-                <ClipboardCopy className="mr-2 h-4 w-4" />
-                Copiar mensaje
-              </Button>
-            )}
+            ) : null}
           </div>
         </div>
       )}
