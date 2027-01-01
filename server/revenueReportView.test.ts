@@ -346,6 +346,9 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
       error?: string;
       refreshing?: boolean;
       monthStart?: string;
+      previousReport?: RevenueReport;
+      previousLoading?: boolean;
+      previousError?: string;
     } = {}
   ) =>
     renderToStaticMarkup(
@@ -363,7 +366,7 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
   it("identifica los datos provisionales del mes sin cuadro amarillo ni explicación larga", () => {
     const html = renderSummary({ report: fixture() });
     expect(html).toContain("Datos provisionales Enero de 2027");
-    expect(html).not.toContain("mes completo");
+    expect(html).toContain("Enero de 2026 · mes completo");
     expect(html).toContain("ADR");
     expect(html).toContain("RevPAR");
     expect(html).toContain("Ocupación");
@@ -383,6 +386,50 @@ describe("MonthlyRevenueSummaryCard: resumen mensual independiente", () => {
 
   it("actualiza el mes y año del encabezado automáticamente", () => {
     expect(renderSummary({ monthStart: "2028-02-01" })).toContain("Datos provisionales Febrero de 2028");
+  });
+
+  it("presenta los cuatro indicadores del año anterior de forma discreta e independiente", () => {
+    const previous = fixture();
+    previous.fromDate = "2026-01-01";
+    previous.toDate = "2026-01-31";
+    previous.totals = revenueMetrics(480, 6, 20);
+    const html = renderSummary({ report: fixture(), previousReport: previous });
+    expect(html).toContain("Enero de 2026 · mes completo");
+    expect(html).toContain("80,00");
+    expect(html).toContain("Ocupación 30 %");
+    expect(html).toContain("24,00");
+    expect(html).toContain("480,00");
+    expect(html).toContain("270,00");
+    expect(html).not.toContain("750,00");
+    expect(html).toContain('class="space-y-1 border-t pt-2 text-[11px] leading-relaxed text-muted-foreground"');
+    expect(html).not.toContain("bg-amber-50");
+  });
+
+  it("mantiene el resumen actual durante carga y error del histórico sin inventar ceros", () => {
+    const loading = renderSummary({ report: fixture(), previousLoading: true });
+    expect(loading).toContain("Consultando el año anterior");
+    expect(loading).toContain("270,00");
+    const failed = renderSummary({ report: fixture(), previousError: "Sin permisos" });
+    expect(failed).toContain("Datos del año anterior no disponibles");
+    expect(failed).toContain("270,00");
+    expect(failed.split('aria-label="Revenue Management del mismo mes del año anterior"')[1]).not.toContain("0,00");
+    expect(failed).not.toContain("Resumen mensual no disponible");
+    expect(renderSummary({ monthStart: "2029-02-01" })).toContain("Febrero de 2028 · mes completo");
+  });
+
+  it("conserva los ceros reales y null del histórico y sus últimos datos tras un fallo", () => {
+    const previous = fixture();
+    previous.fromDate = "2026-01-01";
+    previous.totals = revenueMetrics(0, 0, 12);
+    const html = renderSummary({ report: fixture(), previousReport: previous, previousError: "Cloudbeds no responde" });
+    expect(html).toContain("0,00");
+    expect(html).toContain("No disponible");
+    expect(html).toContain("No se pudo actualizar el año anterior");
+    expect(html).toContain("270,00");
+    previous.totals = revenueMetrics(null, null, null);
+    const absent = renderSummary({ report: fixture(), previousReport: previous });
+    expect(absent.split('aria-label="Revenue Management del mismo mes del año anterior"')[1]).not.toContain("0,00");
+    expect(absent.match(/No disponible/g)).toHaveLength(4);
   });
 
   it("no inventa KPIs durante carga o error y permite reintentar", () => {

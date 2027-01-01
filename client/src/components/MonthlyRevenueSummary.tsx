@@ -30,6 +30,9 @@ export type MonthlyRevenueSummaryCardProps = {
   report?: RevenueReport;
   monthStart: string;
   loading: boolean;
+  previousReport?: RevenueReport;
+  previousLoading?: boolean;
+  previousError?: string | null;
   error?: string | null;
   refreshing?: boolean;
   onRefresh: () => void;
@@ -39,10 +42,16 @@ export function MonthlyRevenueSummaryCard({
   report,
   monthStart,
   loading,
+  previousReport,
+  previousLoading = false,
+  previousError,
   error,
   refreshing = false,
   onRefresh,
 }: MonthlyRevenueSummaryCardProps) {
+  const previousMonthStart =
+    previousReport?.fromDate ??
+    `${Number(monthStart.slice(0, 4)) - 1}${monthStart.slice(4)}`;
   return (
     <Card
       className="h-full min-w-0 max-w-full"
@@ -154,6 +163,35 @@ export function MonthlyRevenueSummaryCard({
             )}
           </>
         )}
+        <section
+          aria-label="Revenue Management del mismo mes del año anterior"
+          className="space-y-1 border-t pt-2 text-[11px] leading-relaxed text-muted-foreground"
+        >
+          <h3 className="font-medium">
+            {monthLabel(previousMonthStart)} · mes completo
+          </h3>
+          {previousReport ? (
+            <>
+              <p className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                <span>ADR {formatRevenueMetric(previousReport.totals.adr)}</span>
+                <span>
+                  Ocupación {formatRevenueMetric(previousReport.totals.occupancy, "percent")}
+                </span>
+                <span>RevPAR {formatRevenueMetric(previousReport.totals.revpar)}</span>
+              </p>
+              <p className="tabular-nums">
+                Ingresos de alojamiento {formatRevenueMetric(previousReport.totals.roomRevenue)}
+              </p>
+              {previousError && (
+                <p role="alert">No se pudo actualizar el año anterior; se conservan los últimos datos recibidos.</p>
+              )}
+            </>
+          ) : previousLoading ? (
+            <p role="status">Consultando el año anterior…</p>
+          ) : (
+            <p>{previousError ? "Datos del año anterior no disponibles." : "No disponible"}</p>
+          )}
+        </section>
         <Button
           asChild
           variant="outline"
@@ -173,23 +211,29 @@ export default function MonthlyRevenueSummary({
 }: {
   enabled?: boolean;
 }) {
-  const query = trpc.revenueManagement.summary.useQuery(undefined, {
+  const options = {
     enabled,
     staleTime: 120_000,
     retry: false,
     refetchInterval: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-  });
+  } as const;
+  const query = trpc.revenueManagement.summary.useQuery(undefined, options);
+  const previousQuery = trpc.revenueManagement.previousYearSummary.useQuery(undefined, options);
   return (
     <MonthlyRevenueSummaryCard
       report={query.data}
       monthStart={query.data?.fromDate ?? currentRevenueMonth().fromDate}
       loading={!enabled || query.isLoading}
+      previousReport={previousQuery.data}
+      previousLoading={!enabled || previousQuery.isLoading}
+      previousError={previousQuery.error?.message}
       error={query.error?.message}
-      refreshing={query.isFetching && !!query.data}
+      refreshing={!!query.data && (query.isFetching || previousQuery.isFetching)}
       onRefresh={() => {
         void query.refetch();
+        void previousQuery.refetch();
       }}
     />
   );

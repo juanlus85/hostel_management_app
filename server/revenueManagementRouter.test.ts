@@ -81,6 +81,9 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
       await expect(caller.summary()).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
+      await expect(caller.previousYearSummary()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
       expect(http).not.toHaveBeenCalled();
     }
   );
@@ -90,6 +93,9 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
       code: "UNAUTHORIZED",
     });
     await expect(caller.summary()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(caller.previousYearSummary()).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
     expect(http).not.toHaveBeenCalled();
@@ -136,6 +142,9 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
       await expect(caller.summary()).rejects.toMatchObject({
         code: "PRECONDITION_FAILED",
       });
+      await expect(caller.previousYearSummary()).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
+      });
       expect(http).not.toHaveBeenCalled();
     }
   );
@@ -179,6 +188,49 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
       .summary();
     expect(report.toDate).toBe("2028-02-29");
     expect(report.coverage.expectedDays).toBe(29);
+  });
+  it.each([
+    ["2027-01-01T12:00:00Z", "2026-01-01", "2026-01-31"],
+    ["2027-01-31T23:30:00Z", "2026-02-01", "2026-02-28"],
+    ["2028-02-29T12:00:00Z", "2027-02-01", "2027-02-28"],
+    ["2029-02-10T12:00:00Z", "2028-02-01", "2028-02-29"],
+  ])("previousYearSummary uses the complete prior-year month for %s", async (now, fromDate, toDate) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+    const report = await revenueManagementRouter.createCaller(context("admin")).previousYearSummary();
+    expect(report.fromDate).toBe(fromDate);
+    expect(report.toDate).toBe(toDate);
+    expect(report.byRoom).toEqual([]);
+    expect(report.byRoomType).toEqual([]);
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(http.mock.calls[0][1].body)).toEqual({
+      report_year: fromDate.slice(0, 4),
+      period_start: fromDate.slice(5),
+      period_end: toDate.slice(5),
+      grouping: "day",
+    });
+  });
+  it("keeps current and historical summary caches independent and reusable", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-15T10:00:00Z"));
+    const caller = revenueManagementRouter.createCaller(context("admin"));
+    const current = await caller.summary();
+    const previous = await caller.previousYearSummary();
+    expect(current.fromDate).toBe("2027-01-01");
+    expect(previous.fromDate).toBe("2026-01-01");
+    await caller.summary();
+    await caller.previousYearSummary();
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+  it("a historical HTTP error does not affect the successful current summary", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-15T10:00:00Z"));
+    const caller = revenueManagementRouter.createCaller(context("admin"));
+    const current = await caller.summary();
+    http.mockResolvedValue(json({}, 403));
+    await expect(caller.previousYearSummary()).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(await caller.summary()).toEqual(current);
+    expect(http).toHaveBeenCalledTimes(2);
   });
   it.each([401, 403, 429, 500])(
     "maps core HTTP %s to BAD_GATEWAY, never successful zeros",

@@ -72,4 +72,9 @@ export const revenueManagementRouter = router({
     .input(inputSchema)
     .query(({ input }) => getReport(input, true)),
   summary: adminProcedure.query(() => getReport(currentRevenueMonth(), false)),
+  previousYearSummary: adminProcedure.query(() => {
+    const month = new Date(`${currentRevenueMonth().fromDate}T12:00:00Z`);
+    month.setUTCFullYear(month.getUTCFullYear() - 1);
+    return getReport(currentRevenueMonth(month), false);
+  }),
 });
