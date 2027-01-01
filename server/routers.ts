@@ -45,6 +45,7 @@ import {
 import { isValidStoreBusinessDate } from "../shared/storeDailyStats";
 import { fetchStoreDailyStats } from "./storeDailyStats";
 import { fetchBocatasPreviousWeekSales } from "./bocatasWeeklySales";
+import { fetchCloudbedsMonthlyForecast } from "./cloudbedsMonthlyForecast";
 import { getStoreSalesHistory, syncStoreSalesHistory, exportStoreSalesHistoryCsv } from "./storeSalesHistory";
 import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
@@ -2168,6 +2169,17 @@ Responde SOLO con un JSON válido con estos campos. Si no puedes extraer algún 
   dashboard: router({
     monthlyCashComparison: adminProcedure.query(async () => {
       return db.getDashboardMonthlyCashComparison();
+    }),
+    hostelMonthlyForecast: adminProcedure.query(async () => {
+      const apiKey = process.env.CLOUDBEDS_API_KEY;
+      const propertyId = process.env.CLOUDBEDS_PROPERTY_ID;
+      if (!apiKey || !propertyId) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Configura CLOUDBEDS_API_KEY y CLOUDBEDS_PROPERTY_ID para consultar la estimación mensual.",
+        });
+      }
+      return fetchCloudbedsMonthlyForecast(apiKey, propertyId);
     }),
     stats: protectedProcedure
       .input(

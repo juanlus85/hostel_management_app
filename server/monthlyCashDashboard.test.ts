@@ -1,16 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MonthlyCashBusinessCard } from "../client/src/components/MonthlyCashDashboard";
 import { buildMonthlyCashComparison } from "../shared/monthlyCashComparison";
 import { appRouter } from "./routers";
 import * as db from "./db";
+import { fetchCloudbedsMonthlyForecast } from "./cloudbedsMonthlyForecast";
 import type { TrpcContext } from "./_core/context";
 
 vi.mock("./db", async original => ({
   ...await original<typeof import("./db")>(),
   getDashboardMonthlyCashComparison: vi.fn(),
 }));
+vi.mock("./cloudbedsMonthlyForecast", () => ({ fetchCloudbedsMonthlyForecast: vi.fn() }));
 
 function caller(role: string | null) {
   return appRouter.createCaller({
@@ -20,6 +22,7 @@ function caller(role: string | null) {
 }
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.unstubAllEnvs());
 
 // Importes de fixture exclusivamente para probar reglas y presentación.
 const data = () => buildMonthlyCashComparison("2026-12-17", [
@@ -101,5 +104,68 @@ describe("Dashboard: comparativo mensual administrativo", () => {
     expect(html).toContain("Acumulado mensual Tienda");
     expect(html).toContain("2500");
     expect(html).not.toContain("9278");
+  });
+});
+
+describe("Previsión mensual Cloudbeds independiente de las cajas", () => {
+  const forecastData = { asOfDate: "2026-12-17", month: "2026-12", total: 18000, updatedAt: "2026-12-17T12:00:00.000Z" };
+  const forecast = { total: 18000, loading: false, error: false, onRetry: vi.fn() };
+  const render = (business: "hostel" | "tienda", options = forecast) => {
+    const result = data();
+    return renderToStaticMarkup(createElement(MonthlyCashBusinessCard, {
+      business, data: result[business], asOfDate: result.asOfDate, mode: "month", forecast: options,
+    }));
+  };
+
+  it("permite al administrador leer el informe con las variables existentes", async () => {
+    vi.stubEnv("CLOUDBEDS_API_KEY", "cloudbeds_test_key");
+    vi.stubEnv("CLOUDBEDS_PROPERTY_ID", "204754");
+    vi.mocked(fetchCloudbedsMonthlyForecast).mockResolvedValue(forecastData);
+    expect(await caller("admin").dashboard.hostelMonthlyForecast()).toEqual(forecastData);
+    expect(fetchCloudbedsMonthlyForecast).toHaveBeenCalledWith("cloudbeds_test_key", "204754");
+    expect(db.getDashboardMonthlyCashComparison).not.toHaveBeenCalled();
+  });
+
+  it.each(["user", "housekeeping", "tablet"])("no permite a %s consultar datos financieros", async role => {
+    await expect(caller(role).dashboard.hostelMonthlyForecast()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetchCloudbedsMonthlyForecast).not.toHaveBeenCalled();
+  });
+
+  it("no consulta Cloudbeds sin sesión ni sin credenciales", async () => {
+    await expect(caller(null).dashboard.hostelMonthlyForecast()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    vi.stubEnv("CLOUDBEDS_API_KEY", "");
+    vi.stubEnv("CLOUDBEDS_PROPERTY_ID", "");
+    await expect(caller("admin").dashboard.hostelMonthlyForecast()).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(fetchCloudbedsMonthlyForecast).not.toHaveBeenCalled();
+  });
+
+  it("muestra la estimación en pequeño sin sumar al acumulado ni cambiar porcentajes", () => {
+    const html = render("hostel");
+    expect(html).toContain("Estimación reservas del mes:");
+    expect(html).toContain("18.000,00");
+    expect(html).toContain("9278");
+    expect(html).toContain("-7,22");
+    expect(html).toContain("cobradas o no");
+    expect(html).toContain("sin impuestos ni tasas");
+    expect(html).not.toContain("27.278");
+  });
+
+  it("no presenta la estimación del hostel en Tienda", () => {
+    const html = render("tienda");
+    expect(html).toContain("2500");
+    expect(html).not.toContain("Estimación reservas");
+    expect(html).not.toContain("18.000");
+  });
+
+  it("distingue un cero explícito, la carga y un error", () => {
+    expect(render("hostel", { ...forecast, total: 0 })).toContain("0,00");
+    const loading = render("hostel", { ...forecast, loading: true });
+    expect(loading).toContain("Calculando estimación");
+    expect(loading).not.toContain("18.000");
+    const error = render("hostel", { ...forecast, error: true });
+    expect(error).toContain("Estimación reservas del mes: no disponible.");
+    expect(error).toContain("Reintentar");
+    expect(error).not.toContain("18.000");
+    expect(error).toContain("9278");
   });
 });

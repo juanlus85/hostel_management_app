@@ -14,12 +14,19 @@ const money = (value: number | null) => value === null
 const displayDate = (date: string) => date.split("-").reverse().join("/");
 
 export function MonthlyCashBusinessCard({
-  business, data, asOfDate, mode,
+  business, data, asOfDate, mode, forecast,
 }: {
   business: "hostel" | "tienda";
   data: MonthlyCashBusinessComparison;
   asOfDate: string;
   mode: MonthlyComparisonMode;
+  forecast?: {
+    total: number | null;
+    loading: boolean;
+    error: boolean;
+    message?: string;
+    onRetry: () => void;
+  };
 }) {
   const name = business === "hostel" ? "Hostel" : "Tienda";
   const Icon = business === "hostel" ? Building2 : Store;
@@ -53,6 +60,26 @@ export function MonthlyCashBusinessCard({
           <p className="mt-1 text-xs text-muted-foreground">
             {data.currentTotal === null ? "No hay cajas cerradas guardadas para este mes." : `${data.currentDays} días con cajas cerradas · última fecha: ${displayDate(data.latestClosingDate!)}`}
           </p>
+          {business === "hostel" && forecast && (
+            <div className="mt-2 space-y-1 text-xs text-muted-foreground" aria-live="polite">
+              {forecast.loading ? (
+                <p>Calculando estimación de reservas del mes…</p>
+              ) : forecast.error || forecast.total === null ? (
+                <>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>Estimación reservas del mes: no disponible.</span>
+                    <button type="button" className="min-h-9 underline underline-offset-2 hover:text-foreground" onClick={forecast.onRetry}>Reintentar</button>
+                  </p>
+                  {forecast.message && <p className="break-words">{forecast.message}</p>}
+                </>
+              ) : (
+                <>
+                  <p>Estimación reservas del mes: <span className="font-semibold text-cyan-700">{money(forecast.total)}</span></p>
+                  <p>Cloudbeds · mes completo según reservas existentes, cobradas o no · alojamiento sin impuestos ni tasas.</p>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <div aria-label={`Comparación mensual de ${name}`} className="space-y-3">
           <div className="flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground">
@@ -97,6 +124,13 @@ export default function MonthlyCashDashboard() {
     refetchOnMount: "always",
     staleTime: 60_000,
   });
+  const forecast = trpc.dashboard.hostelMonthlyForecast.useQuery(undefined, {
+    enabled: !!query.data,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
+    staleTime: 60_000,
+  });
   const monthName = query.data
     ? new Intl.DateTimeFormat("es-ES", { month: "long", timeZone: "UTC" }).format(new Date(`${query.data.asOfDate.slice(0, 7)}-01T12:00:00Z`))
     : "mes actual";
@@ -122,7 +156,13 @@ export default function MonthlyCashDashboard() {
         <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 py-6"><p className="text-sm text-destructive">No se pudo cargar el comparativo mensual. Los importes no se han sustituido por cero.</p><Button variant="outline" size="sm" onClick={() => query.refetch()}>Reintentar</Button></CardContent></Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <MonthlyCashBusinessCard business="hostel" data={query.data.hostel} asOfDate={query.data.asOfDate} mode={mode} />
+          <MonthlyCashBusinessCard business="hostel" data={query.data.hostel} asOfDate={query.data.asOfDate} mode={mode} forecast={{
+            total: forecast.data?.month === query.data.asOfDate.slice(0, 7) ? forecast.data.total : null,
+            loading: forecast.isLoading,
+            error: forecast.isError,
+            message: forecast.error?.message,
+            onRetry: () => { void forecast.refetch(); },
+          }} />
           <MonthlyCashBusinessCard business="tienda" data={query.data.tienda} asOfDate={query.data.asOfDate} mode={mode} />
         </div>
       )}
