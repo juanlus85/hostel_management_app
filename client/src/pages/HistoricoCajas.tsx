@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { cumulativeMonthlySeries, toggleSelectedYear } from "@shared/historicalAccumulated";
 import { isHostelForecastMonth } from "@shared/hostelForecastMonth";
@@ -309,6 +310,11 @@ export default function HistoricoCajas() {
           <p className="text-muted-foreground">Análisis histórico de facturación (2014-{currentYear})</p>
         </div>
       </div>
+
+      <nav aria-label="Submenú de Histórico de Cajas" className="mb-5 flex flex-wrap gap-2">
+        <Button variant="secondary" aria-current="page">Histórico de Cajas</Button>
+        <Button asChild variant="outline"><Link href="/historico-cajas/revenue-management">Revenue Management</Link></Button>
+      </nav>
 
       <Tabs defaultValue="graficas" className="space-y-4">
         <TabsList>

@@ -16,6 +16,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
@@ -251,7 +254,9 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = [...menuItems, ...adminMenuItems, ...housekeepingMenuItems, ...tabletMenuItems].find(item => item.path === location);
+  const activeMenuItem = location === "/historico-cajas/revenue-management"
+    ? { label: "Revenue Management", path: location, icon: BarChart3 }
+    : [...menuItems, ...adminMenuItems, ...housekeepingMenuItems, ...tabletMenuItems].find(item => item.path === location);
   const isMobile = useIsMobile();
   const { selectedBusiness, setSelectedBusiness } = useBusinessContext();
   const isAdmin = user?.role === "admin";
@@ -378,7 +383,7 @@ function DashboardLayoutContent({
           <SidebarContent className="gap-0 py-2">
             <SidebarMenu className="px-2">
               {currentMenuItems.map(item => {
-                const isActive = location === item.path;
+                const isActive = location === item.path || (item.path === "/historico-cajas" && location.startsWith("/historico-cajas/"));
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -392,6 +397,15 @@ function DashboardLayoutContent({
                       />
                       <span className="text-sidebar-foreground">{item.label}</span>
                     </SidebarMenuButton>
+                    {item.path === "/historico-cajas" && !isCollapsed && (
+                      <SidebarMenuSub>
+                        <SidebarMenuSubItem>
+                          <SidebarMenuSubButton href="/historico-cajas/revenue-management" isActive={location === "/historico-cajas/revenue-management"} onClick={event => { event.preventDefault(); setLocation("/historico-cajas/revenue-management"); }}>
+                            <BarChart3 className="h-4 w-4" /><span>Revenue Management</span>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      </SidebarMenuSub>
+                    )}
                   </SidebarMenuItem>
                 );
               })}

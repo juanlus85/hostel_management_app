@@ -525,21 +525,21 @@ export default function Facturas() {
             </DialogTrigger>
             <Button className="col-span-1 w-full px-2 text-xs sm:text-sm" variant="outline" onClick={() => setIsIssuedDialogOpen(true)}><Plus className="mr-1 h-4 w-4" />Emitida</Button>
           </div>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-2rem)] min-w-0 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-x-hidden overflow-y-auto sm:max-w-2xl">
+            <DialogHeader className="min-w-0">
               <DialogTitle>Registrar factura</DialogTitle>
               <DialogDescription>Añade una nueva factura o ticket de gasto</DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
+            <div className="grid min-w-0 grid-cols-1 gap-4 py-4">
               {/* Selector de negocio cuando se está viendo el conjunto de facturas o Organizus */}
               {(selectedBusiness === "all" || invoiceScope === "organizus") && (
-                <div className="grid gap-2 p-4 border-2 border-primary/30 rounded-lg bg-primary/5">
+                <div className="grid min-w-0 grid-cols-1 gap-2 p-4 border-2 border-primary/30 rounded-lg bg-primary/5">
                   <Label className="text-base font-semibold">Negocio *</Label>
                   <Select 
                     value={formBusinessId?.toString() || ""} 
                     onValueChange={(v) => setFormBusinessId(parseInt(v))}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0 max-w-full">
                       <SelectValue placeholder="Selecciona el negocio" />
                     </SelectTrigger>
                     <SelectContent>
@@ -572,9 +572,9 @@ export default function Facturas() {
               )}
 
               {/* Image/PDF Upload */}
-              <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-1 gap-2">
                 <Label>Foto del ticket/factura o PDF</Label>
-                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:gap-4">
                   <input
                     type="file"
                     accept="image/*,application/pdf"
@@ -587,7 +587,7 @@ export default function Facturas() {
                     type="button" 
                     variant="outline" 
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex-1"
+                    className="min-w-0 flex-1"
                   >
                     <Camera className="h-4 w-4 mr-2" />
                     Hacer foto
@@ -602,35 +602,35 @@ export default function Facturas() {
                         fileInputRef.current.setAttribute('capture', 'environment');
                       }
                     }}
-                    className="flex-1"
+                    className="min-w-0 flex-1"
                   >
                     <Upload className="h-4 w-4 mr-2" />
                     Subir archivo
                   </Button>
                 </div>
                 {imagePreview && (
-                  <div className="mt-2 space-y-2">
-                    <div className="relative">
+                  <div className="mt-2 min-w-0 space-y-2">
+                    <div className="grid min-w-0 grid-cols-1 gap-2">
                       {imagePreview.startsWith("pdf:") ? (
-                        <div className="flex items-center gap-2 p-4 border rounded-lg bg-muted">
-                          <FileText className="h-8 w-8 text-red-500" />
-                          <span>{imagePreview.replace("pdf:", "")}</span>
+                        <div className="flex min-w-0 items-center gap-2 p-4 border rounded-lg bg-muted">
+                          <FileText className="h-8 w-8 shrink-0 text-red-500" />
+                          <span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">{imagePreview.replace("pdf:", "")}</span>
                         </div>
                       ) : (
-                        <img src={imagePreview} alt="Preview" className="max-h-48 rounded-lg border" />
+                        <img src={imagePreview} alt="Preview" className="max-h-48 max-w-full rounded-lg border object-contain" />
                       )}
                       <Button 
                         size="sm" 
                         variant="destructive" 
-                        className="absolute top-2 right-2"
+                        className="justify-self-end"
                         onClick={() => { setImageFile(null); setImagePreview(null); }}
                       >
                         Eliminar
                       </Button>
                     </div>
                     {isProcessingOCR ? (
-                      <div className="flex items-center justify-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                      <div className="flex min-w-0 items-center justify-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                         Analizando factura con IA…
                       </div>
                     ) : (
@@ -642,11 +642,11 @@ export default function Facturas() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
                   <Label>Proveedor *</Label>
                   <Select value={supplier} onValueChange={setSupplier}>
-                    <SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0 max-w-full">
                       <SelectValue placeholder="Seleccionar proveedor" />
                     </SelectTrigger>
                     <SelectContent>
@@ -661,27 +661,28 @@ export default function Facturas() {
                       value={customSupplier} 
                       onChange={e => setCustomSupplier(e.target.value)} 
                       placeholder="Nombre del proveedor"
-                      className="mt-2"
+                      className="mt-2 w-full min-w-0 max-w-full"
                     />
                   )}
                   <a href="/proveedores" className="text-xs text-primary hover:underline">
                     Gestionar proveedores
                   </a>
                 </div>
-                <div className="grid gap-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
                   <Label>Nº Factura</Label>
-                  <Input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} placeholder="Número de factura" />
+                  <Input className="w-full min-w-0 max-w-full" value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} placeholder="Número de factura" />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
                   <Label>Fecha</Label>
-                  <Input type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} />
+                  <Input className="w-full min-w-0 max-w-full" type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} />
                 </div>
-                <div className="grid gap-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
                   <Label>Total (€) *</Label>
                   <Input 
+                    className="w-full min-w-0 max-w-full"
                     type="number" 
                     step="0.01" 
                     value={totalAmount} 
@@ -691,10 +692,10 @@ export default function Facturas() {
                 </div>
               </div>
 
-              <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-1 gap-2">
                 <Label>Forma de pago</Label>
                 <Select value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as PaymentMethodValue)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 max-w-full">
                     <SelectValue placeholder="Seleccionar forma de pago" />
                   </SelectTrigger>
                   <SelectContent>
@@ -705,12 +706,12 @@ export default function Facturas() {
                 </Select>
               </div>
 
-              <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-1 gap-2">
                 <Label>Notas</Label>
-                <Textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notas adicionales" />
+                <Textarea className="w-full min-w-0 max-w-full" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notas adicionales" />
               </div>
 
-              <div className="flex items-center space-x-2 pt-2">
+              <div className="flex min-w-0 items-center space-x-2 pt-2">
                 <Checkbox 
                   id="hasVAT" 
                   checked={hasVAT} 
@@ -718,15 +719,15 @@ export default function Facturas() {
                 />
                 <Label 
                   htmlFor="hasVAT" 
-                  className="text-sm font-normal cursor-pointer"
+                  className="min-w-0 text-sm font-normal cursor-pointer"
                 >
                   Factura con IVA / A contabilizar
                 </Label>
               </div>
             </div>
-            <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <DialogFooter className="min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
               {!currentBusinessId && (
-                <p className="text-sm text-muted-foreground mr-auto">Selecciona un negocio para continuar</p>
+                <p className="min-w-0 text-sm text-muted-foreground mr-auto">Selecciona un negocio para continuar</p>
               )}
               <Button className="w-full sm:w-auto" variant="outline" onClick={() => setIsDialogOpen(false)}>Cancelar</Button>
               <Button className="w-full sm:w-auto" onClick={handleCreateInvoice} disabled={createInvoice.isPending || !currentBusinessId}>

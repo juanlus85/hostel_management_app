@@ -38,6 +38,7 @@ import { StoreDailyStatistics } from "@/components/StoreDailyStatistics";
 import { currentLoyverseOperationalDate } from "@shared/provisionalExternalCash";
 import MonthlyCashDashboard from "@/components/MonthlyCashDashboard";
 import TodayShifts from "@/components/TodayShifts";
+import MonthlyRevenueSummary from "@/components/MonthlyRevenueSummary";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
@@ -464,7 +465,10 @@ export default function Home() {
         </CardContent>
       </Card>
 
-      <TodayShifts enabled={!!user} />
+      <div className={isAdmin ? "grid min-w-0 items-start gap-4 lg:grid-cols-2" : "min-w-0"}>
+        <div className="min-w-0"><TodayShifts enabled={!!user} /></div>
+        {isAdmin && <div className="min-w-0"><MonthlyRevenueSummary /></div>}
+      </div>
 
       {isAdmin && <MonthlyCashDashboard />}
 
