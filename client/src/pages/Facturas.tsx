@@ -394,6 +394,7 @@ export default function Facturas() {
           fileData,
           fileName: formattedFileName,
           contentType: imageFile.type,
+          hasVAT,
         });
         
         fileUrl = uploadResult.url;
@@ -998,6 +999,7 @@ export default function Facturas() {
                                     fileData,
                                     fileName: formattedFileName,
                                     contentType: file.type,
+                                    hasVAT: invoice.hasVAT,
                                   });
                                   
                                   await updateInvoice.mutateAsync({ 
@@ -1155,9 +1157,10 @@ export default function Facturas() {
                               fileData,
                               fileName: formattedFileName,
                               contentType: file.type,
+                              hasVAT: selectedInvoice.hasVAT,
                             });
                             
-                            await updateInvoice.mutateAsync({ 
+                            await updateInvoice.mutateAsync({
                               id: selectedInvoice.id, 
                               imageUrl: uploadResult.url, 
                               imageKey: uploadResult.key,

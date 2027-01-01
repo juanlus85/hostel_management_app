@@ -52,6 +52,7 @@ import { getStoreSalesHistory, syncStoreSalesHistory, exportStoreSalesHistoryCsv
 import { isAllowedDocumentType } from "../shared/countries";
 import { isBirthDateAtLeastOneYearAgo } from "../shared/guestAge";
 import { findAccessCodeForRoom } from "../shared/accessCodes";
+import { invoiceAttachmentFileName } from "../shared/invoiceUpload";
 import { resolveGuestRoomAssignment } from "../shared/guestRoomAssignment";
 import { reservationReleasesAssignedRoom } from "../shared/reservationStatus";
 import { compareCashByDate } from "../shared/externalCashComparison";
@@ -1119,6 +1120,7 @@ export const appRouter = router({
           fileData: z.string(), // base64 encoded file
           fileName: z.string(),
           contentType: z.string(),
+          hasVAT: z.boolean().optional(),
         })
       )
       .mutation(async ({ input }) => {
@@ -1136,13 +1138,14 @@ export const appRouter = router({
         }
 
         // Use provided fileName and add numbering if file exists
-        const extension = input.fileName.split(".").pop() || "pdf";
-        const baseNameWithoutExt = input.fileName.substring(
+        const storedFileName = invoiceAttachmentFileName(input.fileName, input.hasVAT);
+        const extension = storedFileName.split(".").pop() || "pdf";
+        const baseNameWithoutExt = storedFileName.substring(
           0,
-          input.fileName.lastIndexOf(".")
+          storedFileName.lastIndexOf(".")
         );
 
-        let fileName = input.fileName;
+        let fileName = storedFileName;
         let counter = 2;
 
         // Check if file exists and increment counter

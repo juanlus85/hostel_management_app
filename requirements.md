@@ -60,6 +60,8 @@ En el VPS se configurará `PUBLIC_APP_URL` con la URL HTTPS pública de la aplic
 
 La ventana «Registrar factura» debe ajustarse al ancho y alto disponibles en móvil, tablet y escritorio, sin recortar campos ni botones ni exigir desplazamiento horizontal. Los nombres largos de archivos no pueden ensanchar el formulario. Se conserva el flujo de carga y análisis, los campos, el registro de facturas y la lógica de sustitución de documentos.
 
+Al registrar una factura recibida con la casilla «Factura con IVA / A contabilizar» desmarcada, el nombre de su archivo almacenado empieza por «SIN FACTURA - », conservando el resto del nombre, la extensión y la numeración para evitar colisiones. Se aplica desde Facturas y desde el dashboard, y al subir o reemplazar el adjunto de una factura marcada sin IVA. No renombra archivos históricos automáticamente ni modifica el contenido del PDF, los importes, los correos o la limpieza del adjunto sustituido. Las facturas con IVA y las emitidas conservan su nombre habitual.
+
 ## Identificación de versión
 
 La interfaz mantiene la versión y fecha/hora de preparación de cada entrega.

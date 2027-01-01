@@ -67,3 +67,5 @@ Base oficial: ingresos de alojamiento sin impuestos/tasas por fecha de estancia.
 ## Ventana de registro de facturas
 
 La corrección se limita a `Facturas` y `QuickReceivedInvoiceDialog`: ancho acotado al viewport, altura basada en el viewport dinámico, desplazamiento vertical y elementos internos con ancho mínimo cero. Los nombres de PDF se parten dentro de su tarjeta y las imágenes conservan el ancho disponible. Se mantienen los handlers de archivo/OCR y registro; no se cambia el `DialogContent` compartido ni los servicios de facturas.
+
+`invoices.uploadFile` admite `hasVAT` opcional y aplica `invoiceAttachmentFileName` de `shared/invoiceUpload.ts` antes de comprobar colisiones y escribir en disco: únicamente `false` añade «SIN FACTURA - » al nombre. Las cuatro entradas de adjuntos recibidos envían la marca vigente; las emitidas y clientes anteriores sin ese campo no cambian. No se renombra ni recorre el histórico; reemplazo, borrado y notificación mantienen sus handlers. Las pruebas de guardado usan una carpeta temporal sin DB ni correos reales.

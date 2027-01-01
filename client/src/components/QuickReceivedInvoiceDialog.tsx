@@ -185,7 +185,7 @@ export function QuickReceivedInvoiceDialog({ open, onOpenChange, selectedBusines
         const [year, month, day] = dateForName.split("-");
         const quarter = Math.ceil(Number(month) / 3);
         const formattedName = `${finalSupplier} - ${quarter}T ${year} - ${day}${month}${year.slice(2)}.${extension}`;
-        const result = await uploadFile.mutateAsync({ fileData, fileName: formattedName, contentType });
+        const result = await uploadFile.mutateAsync({ fileData, fileName: formattedName, contentType, hasVAT });
         imageUrl = result.url;
         imageKey = result.key;
       } catch (error) {

@@ -8,3 +8,10 @@ export function getSupportedInvoiceContentType(file: { name: string; type: strin
   if (file.type === "image/webp" || name.endsWith(".webp")) return "image/webp";
   return null;
 }
+
+export function invoiceAttachmentFileName(fileName: string, hasVAT?: boolean): string {
+  const prefix = "SIN FACTURA - ";
+  return hasVAT === false && !fileName.startsWith(prefix)
+    ? `${prefix}${fileName}`
+    : fileName;
+}
