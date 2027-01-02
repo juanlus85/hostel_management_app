@@ -25,6 +25,7 @@ const inputSchema = z
     fromDate: z.string(),
     toDate: z.string(),
     groupBy: z.enum(["day", "week", "month", "year"]),
+    excludeSharedRoom42: z.boolean().optional(),
   })
   .strict();
 

@@ -15,6 +15,12 @@ describe("Cálculos de Revenue Management", () => {
     expect(report.trend[0].adr).toBe(95);
     expect(report.coverage.coveredDays).toBe(2);
   });
+  it("conserva la exclusión elegida sin restar capacidad ni cambiar las métricas del informe recibido", () => {
+    const report = buildRevenueReport({ ...input, excludeSharedRoom42: true }, rows, { now });
+    expect(report.excludeSharedRoom42).toBe(true);
+    expect(report.totals).toEqual(buildRevenueReport(input, rows, { now }).totals);
+    expect(() => validateRevenueInput({ ...input, excludeSharedRoom42: "true" as unknown as boolean })).toThrow("filtro");
+  });
   it("mantiene cero real y evita dividir por cero", () => {
     expect(revenueMetrics(0, 0, 10)).toEqual({ roomRevenue: 0, roomsSold: 0, roomsAvailable: 10, adr: null, revpar: 0, occupancy: 0 });
     expect(revenueMetrics(0, 0, 0).revpar).toBeNull();

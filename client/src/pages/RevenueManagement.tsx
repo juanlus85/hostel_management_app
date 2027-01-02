@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import RevenueReportView from "@/components/RevenueReportView";
+import { RevenueRoomScopeSelect } from "@/components/RevenueRoomScopeSelect";
 import { madridDateParts } from "@shared/provisionalExternalCash";
 import {
   addRevenueDays,
@@ -79,9 +80,10 @@ export default function RevenueManagement() {
   const [draftTo, setDraftTo] = useState(customRange.toDate);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [groupBy, setGroupBy] = useState<RevenueGroupBy>("day");
+  const [excludeSharedRoom42, setExcludeSharedRoom42] = useState(false);
   const range = period === "custom" ? customRange : periodRange(anchor, period);
   const query = trpc.revenueManagement.getReport.useQuery(
-    { ...range, groupBy },
+    { ...range, groupBy, ...(excludeSharedRoom42 ? { excludeSharedRoom42: true } : {}) },
     {
       enabled: isAdmin,
       staleTime: 120_000,
@@ -268,6 +270,11 @@ export default function RevenueManagement() {
           </label>
         </div>
 
+        <RevenueRoomScopeSelect
+          excludeSharedRoom42={excludeSharedRoom42}
+          onChange={setExcludeSharedRoom42}
+        />
+
         {period === "custom" ? (
           <form
             onSubmit={applyCustom}
@@ -444,7 +451,7 @@ export default function RevenueManagement() {
         >
           <p className="font-medium">
             No se pudo {report ? "actualizar" : "consultar"} el informe de
-            Cloudbeds.
+            Cloudbeds{excludeSharedRoom42 ? " sin la habitación compartida 42" : ""}.
           </p>
           <p className="[overflow-wrap:anywhere]">{query.error.message}</p>
           <p>

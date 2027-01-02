@@ -101,6 +101,21 @@ describe("RevenueReportView: presentación pura del informe de Cloudbeds", () =>
     expect(html).toContain("no se promedian ADR ni porcentajes diarios");
   });
 
+  it("identifica el ámbito con y sin la compartida en pantalla y CSV", () => {
+    const report = fixture();
+    expect(render(report)).toContain("Con compartida · todas las habitaciones");
+    expect(buildRevenueReportCsv(report)).toContain("Con compartida: incluye habitación 42 (3 camas)");
+    report.excludeSharedRoom42 = true;
+    const html = render(report);
+    expect(html).toContain("Sin compartida · habitación 42 excluida (3 camas)");
+    expect(html).not.toContain("Con compartida · todas las habitaciones");
+    expect(html).toContain("270,00");
+    expect(html).not.toContain("bg-amber-50");
+    const csv = buildRevenueReportCsv(report);
+    expect(csv).toContain("Sin compartida: excluye habitación 42 (3 camas)");
+    expect(csv).not.toContain("Con compartida: incluye");
+  });
+
   it("distingue null de cero real tanto en tarjetas como en tablas", () => {
     const report = buildRevenueReport(
       { fromDate: "2027-01-14", toDate: "2027-01-14", groupBy: "day" },

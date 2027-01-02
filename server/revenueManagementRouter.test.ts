@@ -29,6 +29,7 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
     vi.stubEnv("CLOUDBEDS_PROPERTY_ID", "123");
     ({ revenueManagementRouter } = await import("./revenueManagementRouter"));
     http = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/filter_values/room_type")) return json({ filter_values: ["Doble", "Bed in 3-Bed Mixed Dormitory Room"] });
       if (url.endsWith("/datasets")) return json([], 403);
       const body = JSON.parse(String(init?.body));
       const date = `${body.report_year}-${body.period_start}`;
@@ -71,6 +72,17 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
       "X-PROPERTY-ID": "123",
     });
   });
+  it("accepts the room-42 filter only for the complete report and sends exact official room types", async () => {
+    const report = await revenueManagementRouter.createCaller(context("admin")).getReport({
+      ...input, toDate: input.fromDate, excludeSharedRoom42: true,
+    });
+    expect(report.excludeSharedRoom42).toBe(true);
+    expect(report.totals.roomRevenue).toBe(150.05);
+    expect(report.totals.roomsAvailable).toBe(4);
+    const [, post] = http.mock.calls.find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(post.body).room_types).toEqual(["Doble"]);
+    expect(http.mock.calls.filter(([url]) => url.endsWith("/filter_values/room_type"))).toHaveLength(1);
+  });
   it.each(["user", "employee", "tablet"])(
     "forbids role %s before HTTP for both procedures",
     async role => {
@@ -108,6 +120,8 @@ describe("revenueManagementRouter caller (real HTTP service, no DB)", () => {
     { fromDate: "1969-12-31" },
     { toDate: "2200-01-01" },
     { groupBy: "hour" },
+    { excludeSharedRoom42: "true" },
+    { excludeSharedRoom42: 1 },
   ])("returns BAD_REQUEST for invalid period %j", async patch => {
     await expect(
       revenueManagementRouter

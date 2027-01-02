@@ -2,7 +2,7 @@ import { madridDateParts } from "./provisionalExternalCash";
 
 export type RevenueGroupBy = "day" | "week" | "month" | "year";
 export type RevenuePhase = "past" | "current" | "future" | "mixed";
-export type RevenueInput = { fromDate: string; toDate: string; groupBy: RevenueGroupBy };
+export type RevenueInput = { fromDate: string; toDate: string; groupBy: RevenueGroupBy; excludeSharedRoom42?: boolean };
 export type RevenueDailyRow = { date: string; roomRevenue: number | null; roomsSold: number | null; roomsAvailable: number | null };
 export type RevenueMetrics = {
   roomRevenue: number | null;
@@ -17,6 +17,7 @@ export type RevenueBreakdownRow = RevenueMetrics & { id: string; name: string; r
 export type RevenueReport = {
   fromDate: string; toDate: string; groupBy: RevenueGroupBy; asOfDate: string; updatedAt: string;
   source: "Cloudbeds"; basis: "room_revenue_excluding_taxes_fees";
+  excludeSharedRoom42?: boolean;
   totals: RevenueMetrics; trend: RevenueTrendRow[];
   byRoomType: RevenueBreakdownRow[]; byRoom: RevenueBreakdownRow[];
   coverage: { expectedDays: number; coveredDays: number; missingDays: string[]; futureDays: number };
@@ -40,6 +41,7 @@ export function validateRevenueInput(input: RevenueInput): RevenueInput {
   const days = (Date.parse(`${input.toDate}T12:00:00Z`) - Date.parse(`${input.fromDate}T12:00:00Z`)) / 86_400_000 + 1;
   if (days > 1096) throw new Error("Selecciona un periodo de hasta tres años (1096 días).");
   if (!["day", "week", "month", "year"].includes(input.groupBy)) throw new Error("Agrupación no válida.");
+  if (input.excludeSharedRoom42 !== undefined && typeof input.excludeSharedRoom42 !== "boolean") throw new Error("El filtro de la habitación compartida no es válido.");
   return input;
 }
 export function revenueDates(fromDate: string, toDate: string): string[] {

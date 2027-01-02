@@ -264,6 +264,79 @@ async function request(
   }
 }
 
+// Names are used only for discovery; always send the exact API values back.
+function roomTypeName(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/([a-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([a-z])/g, "$1 $2")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+function isSharedRoom42(name: string): boolean {
+  if (/\b(?:private|privad[ao]s?)\b/.test(name)) return false;
+  const shared =
+    /\b(?:dorm|dormitory|dormitories)\b/.test(name) ||
+    /\b(?:habitacion|habitaciones|dormitorios?) compartid[ao]s?\b/.test(name) ||
+    /^compartida\b/.test(name) ||
+    /\bshared (?:room|accommodation)\b/.test(name);
+  if (!shared) return false;
+  const beds = Array.from(
+    name.matchAll(
+      /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) (?:beds?|camas?)\b/g
+    )
+  );
+  // A different explicit dorm size is not room 42, even if 42 occurs elsewhere.
+  if (beds.some(match => !["3", "three", "tres"].includes(match[1])))
+    return false;
+  return beds.length > 0 || /\b42\b/.test(name);
+}
+async function includedRoomTypes(
+  apiKey: string,
+  propertyId: string
+): Promise<string[]> {
+  const message = "No se puede excluir la habitación compartida 42";
+  let payload: unknown;
+  try {
+    payload = await request(
+      apiKey,
+      propertyId,
+      "/classic_reports/production_reports/rooms_sold/filter_values/room_type"
+    );
+  } catch (error) {
+    throw new Error(
+      `${message}: ${error instanceof Error ? error.message : "no se pudieron consultar los tipos oficiales."}`
+    );
+  }
+  const values = object(payload)?.filter_values;
+  if (
+    !Array.isArray(values) ||
+    values.length === 0 ||
+    !values.every(value => typeof value === "string" && roomTypeName(value))
+  )
+    throw new Error(`${message}: la lista oficial de tipos no es válida.`);
+  const names = (values as string[]).map(roomTypeName);
+  if (new Set(names).size !== names.length)
+    throw new Error(
+      `${message}: la lista oficial contiene tipos duplicados o ambiguos.`
+    );
+  const matches = names.flatMap((name, index) =>
+    isSharedRoom42(name) ? [index] : []
+  );
+  if (matches.length !== 1)
+    throw new Error(
+      `${message}: no se identifica de forma inequívoca un único tipo compartido de tres camas o compartida 42.`
+    );
+  const included = (values as string[]).filter((_, index) => index !== matches[0]);
+  if (included.length === 0)
+    throw new Error(
+      `${message}: no quedan otros tipos para consultar un informe filtrado.`
+    );
+  return included;
+}
+
 const OFFICIAL_FIELDS = [
   "Stay Date",
   "Room ID",
@@ -632,7 +705,8 @@ async function breakdown(
   propertyId: string,
   input: RevenueInput,
   metadata: Metadata,
-  kind: BreakdownKind
+  kind: BreakdownKind,
+  roomTypes?: string[]
 ) {
   const metrics = ["Total Room Revenue", "Rooms Sold", "Rooms Available"].map(
     name => required(metadata, name)
@@ -646,11 +720,12 @@ async function breakdown(
   if (flag) groups.push(flag);
   const stay = required(metadata, "Stay Date");
   const physical = metadata.fields.get("Accommodation Kind");
-  const filters: Array<{
+  type Rule = {
     cdf: ReturnType<typeof reference>;
     operator: string;
     value: string;
-  }> = [
+  };
+  const filters: Array<Rule | { or: Rule[] }> = [
     {
       cdf: reference(stay),
       operator: "greater_than_or_equal",
@@ -668,6 +743,16 @@ async function breakdown(
       operator: "equals",
       value: "Physical",
     });
+  if (roomTypes) {
+    const roomType = required(metadata, "Room Type");
+    filters.push({
+      or: roomTypes.map(value => ({
+        cdf: reference(roomType),
+        operator: "equals",
+        value,
+      })),
+    });
+  }
   const payload = await request(
     apiKey,
     propertyId,
@@ -707,6 +792,10 @@ async function load(
   includeBreakdowns: boolean,
   now: Date
 ): Promise<RevenueReport> {
+  const roomTypes =
+    input.excludeSharedRoom42 === true
+      ? await includedRoomTypes(apiKey, propertyId)
+      : undefined;
   const daily = (
     await Promise.all(
       yearRanges(input).map(async range =>
@@ -720,6 +809,7 @@ async function load(
               period_start: range.fromDate.slice(5),
               period_end: range.toDate.slice(5),
               grouping: "day",
+              ...(roomTypes ? { room_types: roomTypes } : {}),
             }
           ),
           range
@@ -761,7 +851,8 @@ async function load(
               propertyId,
               input,
               discovered,
-              kind
+              kind,
+              roomTypes
             );
             if (kind === "roomType") byRoomType = result.rows;
             else byRoom = result.rows;
@@ -785,6 +876,17 @@ async function load(
   });
 }
 
+function copyReport(
+  report: RevenueReport,
+  excludeSharedRoom42: boolean | undefined
+) {
+  const copy = structuredClone(report);
+  // false and omission share a cache entry, but preserve the caller's optional shape.
+  if (excludeSharedRoom42 === undefined) delete copy.excludeSharedRoom42;
+  else copy.excludeSharedRoom42 = excludeSharedRoom42;
+  return copy;
+}
+
 export async function fetchCloudbedsRevenueReport(
   apiKey: string,
   propertyId: string,
@@ -801,6 +903,7 @@ export async function fetchCloudbedsRevenueReport(
   if (!Number.isFinite(now.getTime()))
     throw new Error("La fecha de lectura no es válida.");
   const digest = createHash("sha256").update(apiKey).digest("hex");
+  const excludeSharedRoom42 = input.excludeSharedRoom42;
   const key = JSON.stringify([
     digest,
     propertyId,
@@ -808,14 +911,15 @@ export async function fetchCloudbedsRevenueReport(
     input.toDate,
     input.groupBy,
     includeBreakdowns,
+    Boolean(excludeSharedRoom42),
   ]);
   const timestamp = Date.now();
   const cached = cache.get(key);
   if (cached && timestamp - cached.at < TTL)
-    return structuredClone(cached.report);
+    return copyReport(cached.report, excludeSharedRoom42);
   if (cached) cache.delete(key);
   const existing = pending.get(key);
-  if (existing) return structuredClone(await existing);
+  if (existing) return copyReport(await existing, excludeSharedRoom42);
   if (pending.size >= MAX_PENDING)
     throw new Error("Demasiadas consultas de Revenue Management en curso.");
   const promise = load(
@@ -834,5 +938,5 @@ export async function fetchCloudbedsRevenueReport(
     })
     .finally(() => pending.delete(key));
   pending.set(key, promise);
-  return structuredClone(await promise);
+  return copyReport(await promise, excludeSharedRoom42);
 }

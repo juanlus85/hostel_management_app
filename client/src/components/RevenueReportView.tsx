@@ -121,7 +121,8 @@ export function buildRevenueReportCsv(report: RevenueReport): string {
     report.asOfDate
   );
   const basis =
-    "Cloudbeds · alojamiento sin impuestos ni tasas · fecha de estancia · bloqueos incluidos en capacidad · no son cobros";
+    "Cloudbeds · alojamiento sin impuestos ni tasas · fecha de estancia · bloqueos incluidos en capacidad · no son cobros" +
+    (report.excludeSharedRoom42 ? " · Sin compartida: excluye habitación 42 (3 camas)" : " · Con compartida: incluye habitación 42 (3 camas)");
   rows.push([
     "Resumen",
     report.groupBy,
@@ -385,7 +386,7 @@ export function RevenueReportView({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `revenue-management_${report.fromDate}_${report.toDate}_${report.groupBy}.csv`;
+      link.download = `revenue-management_${report.fromDate}_${report.toDate}_${report.groupBy}${report.excludeSharedRoom42 ? "_sin-compartida-42" : ""}.csv`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -406,6 +407,11 @@ export function RevenueReportView({
           <h2 className="font-semibold">
             Resumen · {dateLabel(report.fromDate)} – {dateLabel(report.toDate)}
           </h2>
+          <p className="text-xs text-muted-foreground">
+            {report.excludeSharedRoom42
+              ? "Sin compartida · habitación 42 excluida (3 camas)"
+              : "Con compartida · todas las habitaciones"}
+          </p>
           <p className="font-medium text-cyan-800 dark:text-cyan-300">
             {phaseLabel(phase, report.toDate, report.asOfDate)}
           </p>
