@@ -4,6 +4,7 @@ import type { RevenueInput } from "../shared/revenueManagement";
 const BASE = "https://api.cloudbeds.com/datainsights/v1.1";
 const DAILY = `${BASE}/classic_reports/production_reports/rooms_sold`;
 const FILTER = `${DAILY}/filter_values/room_type`;
+const ROOM_TYPES = "https://api.cloudbeds.com/api/v1.3/getRoomTypes";
 const input: RevenueInput = {
   fromDate: "2027-01-01",
   toDate: "2027-01-02",
@@ -93,6 +94,8 @@ describe("Cloudbeds Revenue shared room 42 selection", () => {
     http = vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (url === FILTER) return json({ filter_values: values });
+      if (url.startsWith(ROOM_TYPES))
+        return json({ success: true, data: [], count: 0, total: 0 });
       if (url === DAILY) {
         const filtered = Array.isArray(body.room_types);
         return json({
@@ -134,7 +137,9 @@ describe("Cloudbeds Revenue shared room 42 selection", () => {
       { includeBreakdowns: false, now }
     );
   const calls = (url: string) =>
-    http.mock.calls.filter(([called]) => called === url);
+    http.mock.calls.filter(
+      ([called]) => called === url || called.startsWith(`${url}?`)
+    );
   const bodies = (url: string) =>
     calls(url).map(([, init]) => JSON.parse(String(init.body)));
 
@@ -151,6 +156,7 @@ describe("Cloudbeds Revenue shared room 42 selection", () => {
       Accept: "application/json",
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(calls(ROOM_TYPES)).toHaveLength(0);
     const post = calls(DAILY)[0][1];
     expect(post.method).toBe("POST");
     expect(post.headers).toEqual({
@@ -304,7 +310,11 @@ describe("Cloudbeds Revenue shared room 42 selection", () => {
       await expect(core(true)).rejects.toThrow(
         "No se puede excluir la habitación compartida 42"
       );
-      expect(http).toHaveBeenCalledTimes(1);
+      const needsCatalog =
+        _name === "missing target" ||
+        _name === "multiple targets" ||
+        _name === "multiple three-bed targets";
+      expect(http).toHaveBeenCalledTimes(needsCatalog ? 2 : 1);
       expect(calls(FILTER)).toHaveLength(1);
       expect(calls(DAILY)).toHaveLength(0);
       expect(http.mock.calls.every(([, init]) => init.method === "GET")).toBe(
@@ -329,9 +339,37 @@ describe("Cloudbeds Revenue shared room 42 selection", () => {
 
   it("does not cache failed discovery and retries the complete filtered operation", async () => {
     http.mockResolvedValueOnce(json({ filter_values: ["Doble"] }));
+    http.mockResolvedValueOnce(
+      json({ success: true, data: [], count: 0, total: 0 })
+    );
     await expect(core(true)).rejects.toThrow("inequívoca");
+    http.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === FILTER) return json({ filter_values: ["Doble", shared] });
+      if (url.startsWith(ROOM_TYPES))
+        return json({
+          success: true,
+          data: [
+            {
+              roomTypeID: "42",
+              propertyID: "99",
+              roomTypeName: shared,
+              isPrivate: false,
+              roomTypeUnitDormBeds: 3,
+            },
+          ],
+          count: 1,
+          total: 1,
+        });
+      if (url === DAILY)
+        return json({
+          year: 2027,
+          results: [daily(input.fromDate, 40, 1, 4)],
+        });
+      throw new Error(`Unexpected endpoint ${url}`);
+    });
     const report = await core(true);
     expect(calls(FILTER)).toHaveLength(2);
+    expect(calls(ROOM_TYPES)).toHaveLength(1);
     expect(calls(DAILY)).toHaveLength(1);
     expect(report.excludeSharedRoom42).toBe(true);
   });

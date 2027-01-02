@@ -207,7 +207,8 @@ async function request(
   apiKey: string,
   propertyId: string,
   path: string,
-  body?: unknown
+  body?: unknown,
+  api: "insights" | "pms" = "insights"
 ): Promise<unknown> {
   await acquire();
   const controller = new AbortController();
@@ -224,7 +225,9 @@ async function request(
       (async () => {
         let response: Response;
         try {
-          response = await fetch(`${BASE}${path}`, {
+          const base =
+            api === "pms" ? "https://api.cloudbeds.com/api/v1.3" : BASE;
+          response = await fetch(`${base}${path}`, {
             method: body === undefined ? "GET" : "POST",
             headers: {
               "X-API-KEY": apiKey,
@@ -293,6 +296,144 @@ function isSharedRoom42(name: string): boolean {
     return false;
   return beds.length > 0 || /\b42\b/.test(name);
 }
+
+type CatalogRoomType = { id: string; aliases: string[]; shared: boolean };
+
+async function officialRoomTypeCatalog(
+  apiKey: string,
+  propertyId: string
+): Promise<CatalogRoomType[]> {
+  const result: CatalogRoomType[] = [];
+  const seen = new Set<string>();
+  let total: number | undefined;
+  const invalid = () =>
+    new Error(
+      "Cloudbeds devolvió un catálogo de tipos incompleto o no válido."
+    );
+  // No dates: include sold-out types, not just today's available inventory.
+  for (let page = 1; page <= 10; page++) {
+    const params = new URLSearchParams({
+      propertyIDs: propertyId,
+      pageNumber: String(page),
+      pageSize: "100",
+    });
+    const payload = object(
+      await request(
+        apiKey,
+        propertyId,
+        `/getRoomTypes?${params}`,
+        undefined,
+        "pms"
+      )
+    );
+    if (
+      payload?.success !== true ||
+      !Array.isArray(payload.data) ||
+      payload.data.length > 100
+    )
+      throw invalid();
+    if (
+      payload.count !== undefined &&
+      (!Number.isSafeInteger(payload.count) ||
+        payload.count !== payload.data.length)
+    )
+      throw invalid();
+    if (payload.total !== undefined) {
+      if (
+        typeof payload.total !== "number" ||
+        !Number.isSafeInteger(payload.total) ||
+        payload.total < 0 ||
+        (total !== undefined && total !== payload.total)
+      )
+        throw invalid();
+      total = payload.total;
+    }
+    for (const value of payload.data) {
+      const row = object(value);
+      if (
+        !row ||
+        typeof row.roomTypeID !== "string" ||
+        !row.roomTypeID.trim() ||
+        typeof row.roomTypeName !== "string" ||
+        !roomTypeName(row.roomTypeName)
+      )
+        throw invalid();
+      if (row.propertyID !== undefined && row.propertyID !== propertyId)
+        throw invalid();
+      if (
+        row.isPrivate !== undefined &&
+        row.isPrivate !== null &&
+        typeof row.isPrivate !== "boolean"
+      )
+        throw invalid();
+      if (
+        row.roomTypeUnitDormBeds !== undefined &&
+        row.roomTypeUnitDormBeds !== null &&
+        (typeof row.roomTypeUnitDormBeds !== "number" ||
+          !Number.isSafeInteger(row.roomTypeUnitDormBeds) ||
+          row.roomTypeUnitDormBeds < 0)
+      )
+        throw invalid();
+      const id = row.roomTypeID.trim();
+      if (seen.has(id)) throw invalid();
+      seen.add(id);
+      const aliases = [id, row.roomTypeName];
+      for (const key of ["roomTypeNameShort", "roomTypeNamePrev"]) {
+        const alias = row[key];
+        if (alias === undefined || alias === null || alias === "") continue;
+        if (typeof alias !== "string") throw invalid();
+        if (roomTypeName(alias)) aliases.push(alias);
+      }
+      const normalized = Array.from(new Set(aliases.map(roomTypeName)));
+      const beds = row.roomTypeUnitDormBeds;
+      result.push({
+        id,
+        aliases: normalized,
+        shared:
+          row.isPrivate !== true &&
+          (beds === undefined || beds === null || beds === 3) &&
+          (normalized.some(isSharedRoom42) ||
+            (row.isPrivate === false && beds === 3)),
+      });
+    }
+    if (total !== undefined) {
+      if (result.length > total) throw invalid();
+      if (result.length === total) return result;
+      if (!payload.data.length) throw invalid();
+    } else if (payload.data.length < 100) return result;
+  }
+  throw invalid();
+}
+
+async function catalogSharedRoomFilterIndexes(
+  apiKey: string,
+  propertyId: string,
+  names: string[]
+): Promise<number[]> {
+  const catalog = await officialRoomTypeCatalog(apiKey, propertyId);
+  const candidates = catalog.filter(type => type.shared);
+  if (candidates.length !== 1) return [];
+  const target = candidates[0];
+  const owners = new Map<string, Set<string>>();
+  for (const type of catalog)
+    for (const alias of type.aliases) {
+      const ids = owners.get(alias) ?? new Set<string>();
+      ids.add(type.id);
+      owners.set(alias, ids);
+    }
+  const indexes: number[] = [];
+  for (let index = 0; index < names.length; index++) {
+    const ids = owners.get(names[index]);
+    if (!ids?.has(target.id)) continue;
+    if (ids.size !== 1)
+      throw new Error(
+        "El nombre o abreviatura de la compartida coincide con otro tipo de habitación."
+      );
+    indexes.push(index);
+  }
+  return indexes;
+}
+
 async function includedRoomTypes(
   apiKey: string,
   propertyId: string
@@ -325,11 +466,35 @@ async function includedRoomTypes(
   const matches = names.flatMap((name, index) =>
     isSharedRoom42(name) ? [index] : []
   );
-  if (matches.length !== 1)
-    throw new Error(
-      `${message}: no se identifica de forma inequívoca un único tipo compartido de tres camas o compartida 42.`
-    );
-  const included = (values as string[]).filter((_, index) => index !== matches[0]);
+  let excluded = matches;
+  if (matches.length !== 1) {
+    const received = (values as string[])
+      .slice(0, 20)
+      .map(value =>
+        JSON.stringify(value.replace(/[\r\n\t]/g, " ").slice(0, 100))
+      )
+      .join(", ");
+    const detail = `Tipos recibidos del informe: ${received}${values.length > 20 ? ", …" : ""}.`;
+    try {
+      excluded = await catalogSharedRoomFilterIndexes(
+        apiKey,
+        propertyId,
+        names
+      );
+    } catch (error) {
+      throw new Error(
+        `${message}: ${error instanceof Error ? error.message : "no se pudo leer el catálogo oficial."} ${detail}`
+      );
+    }
+    // Never retain another directly identified dorm under the excluded-room label.
+    if (!excluded.length || matches.some(index => !excluded.includes(index)))
+      throw new Error(
+        `${message}: no se identifica de forma inequívoca un único tipo compartido de tres camas o compartida 42. ${detail}`
+      );
+  }
+  const included = (values as string[]).filter(
+    (_, index) => !excluded.includes(index)
+  );
   if (included.length === 0)
     throw new Error(
       `${message}: no quedan otros tipos para consultar un informe filtrado.`
